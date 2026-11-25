@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BarChart, TrendChart } from "./ApexCharts.jsx";
 import { stateEvolution, monthlySeries } from "../domain/live-analysis.js";
 import { ExcelButton } from "./ExcelTable.jsx";
+import { LiveNationalStock } from "../pages/LiveDirectorViews.jsx";
 
 const qty = (n) => Number(n || 0).toLocaleString("fr-FR");
 function Table({ headers, rows, exportable = true }) {
@@ -204,6 +205,25 @@ export default function AreaManagerModules({
       });
     byProduct.get(r.productReference).stock += Number(r.instock || 0);
   }
+  if (tab === "holders")
+    if (data.stockSnapshot)
+      return (
+        <LiveNationalStock
+          compact
+          searchValue={search}
+          data={data.stockSnapshot}
+          level="holderId"
+          levels={[["holderId", "Détenteurs"]]}
+          onLevel={() => {}}
+          filters={{
+            ...data.stockFilters,
+            amId: data.manager.id,
+            startDate: data.stockSnapshot.period?.start || "",
+            endDate: data.stockSnapshot.asOfDate || "",
+          }}
+          onFilter={() => {}}
+        />
+      );
   if (tab === "holders")
     return (
       <Table

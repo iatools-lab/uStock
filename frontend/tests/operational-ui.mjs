@@ -1,3 +1,4 @@
+import {fixtureAuth} from "./auth-fixture.mjs";
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createProductionServer } from '../server/production.mjs';
@@ -9,7 +10,7 @@ const database=createLocalDatabase({selectionStore:productionSelection(':memory:
 // Les parcours UI reutilisent le meme instantane reel pour ne pas relancer
 // neuf fois les memes lectures nationales sur la source distante.
 let snapshot;
-const app=createProductionServer({database:{...database,snapshot:params=>snapshot??=database.snapshot(new URLSearchParams({...Object.fromEntries(params),role:'dc',view:'commercial'}))}});let browser;
+const app=createProductionServer({auth:fixtureAuth(),database:{...database,snapshot:params=>snapshot??=database.snapshot(new URLSearchParams({...Object.fromEntries(params),role:'dc',view:'commercial'}))}});let browser;
 try{
   await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
   const base=`http://127.0.0.1:${app.server.address().port}`;

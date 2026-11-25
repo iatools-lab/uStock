@@ -1,3 +1,4 @@
+import {fixtureAuth} from "./auth-fixture.mjs";
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createProductionServer } from '../server/production.mjs';
@@ -6,7 +7,7 @@ import { client } from './director-data.mjs';
 
 let release,analysisRequested=false;
 const gate=new Promise(done=>release=done);
-const app=createProductionServer({database:{
+const app=createProductionServer({auth:fixtureAuth(),database:{
  async snapshot(params){if(params.get('section')==='analysis'){analysisRequested=true;await gate;}return queryStock(client,params);},
  health:async()=>{},close:async()=>{},
 }});

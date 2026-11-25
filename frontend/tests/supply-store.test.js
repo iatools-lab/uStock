@@ -42,6 +42,19 @@ const review = (r, quantity = 6) => ({
   ],
 });
 
+test("la supply peut dépasser le besoin demandé sans dépasser le stock libre", () => {
+  const store = openSupplyStore(":memory:");
+  try {
+    const request = store.create({ ...create("over-demand"), lines: [{ productId: "P1", quantity: 2 }] }, catalogue);
+    const approve = (quantity) => ({ action: "approve", id: request.id, version: request.version, actor: "Supply", warehouseId: "W1", lines: [{ productId: "P1", quantity }] });
+    assert.throws(() => store.review(approve(11), catalogue), /Stock insuffisant/);
+    const done = store.review(approve(10), catalogue);
+    assert.equal(done.lines[0].requested, 2);
+    assert.equal(done.lines[0].approved, 10);
+    assert.equal(store.reservations()[0].quantity, 10);
+  } finally { store.close(); }
+});
+
 test("demande persistante, saisie idempotente, validation partielle et historique", () => {
   const folder = mkdtempSync(join(tmpdir(), "ustock-supply-")),
     filename = join(folder, "requests.sqlite");
@@ -160,13 +173,13 @@ test("produits inconnus, doublons, quantites, transitions et motifs invalides so
           {
             ...review(r),
             lines: [
-              { productId: "P1", quantity: 9 },
+              { productId: "P1", quantity: 11 },
               { productId: "P2", quantity: 0 },
             ],
           },
           catalogue,
         ),
-      /dépasser/,
+      /Stock insuffisant/,
     );
     assert.throws(
       () =>

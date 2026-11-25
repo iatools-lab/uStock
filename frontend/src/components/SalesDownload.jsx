@@ -30,6 +30,7 @@ export default function SalesDownload({
   groupLevel,
   groupKey,
   product,
+  view,
 }) {
   async function getData() {
     const interval = window ||
@@ -41,6 +42,7 @@ export default function SalesDownload({
     const params = new URLSearchParams(
       Object.entries(filters).filter(([, value]) => value),
     );
+    if (view) params.set("view", view);
     params.delete("date");
     params.delete("startDate");
     params.delete("endDate");

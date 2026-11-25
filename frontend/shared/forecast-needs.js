@@ -24,6 +24,7 @@ export function forecastNeeds(
       continue;
     const id = r[dimension] || "__unknown__",
       key = JSON.stringify([
+        r[dimension] || null,
         r.zone || null,
         r.region || null,
         r.amId || null,

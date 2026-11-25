@@ -7,35 +7,23 @@ export const supplyMenus = {
       tabs: [
         ["products", "Par produit"],
         ["holders", "Par détenteur"],
-        ["kits", "Liste des kits"],
       ],
     },
     {
       id: "besoins",
-      label: "Mes besoins",
+      label: "Mes demandes",
       tabs: [
-        ["propose", "À proposer"],
         ["current", "En cours"],
+        ["propose", "Besoins estimés"],
         ["history", "Historique"],
       ],
     },
     {
       id: "livraisons",
-      label: "Mes livraisons",
-      tabs: [
-        ["expected", "Attendues"],
-        ["confirm", "À réceptionner"],
-        ["received", "Réceptionnées"],
-      ],
+      label: "Mes réceptions",
+      tabs: [],
     },
-    {
-      id: "activite",
-      label: "Mon activité",
-      tabs: [
-        ["sales", "Ventes"],
-        ["stock", "Évolution du stock"],
-      ],
-    },
+    { id: "signature", label: "Ma signature", tabs: [] },
   ],
   commercial: [
     { id: "dashboard", label: "Résumé", tabs: [] },
@@ -51,11 +39,8 @@ export const supplyMenus = {
     },
     {
       id: "stock",
-      label: "Stock des Area managers",
-      tabs: [
-        ["managers", "Par Area manager"],
-        ["products", "Par produit"],
-      ],
+      label: "Stock national",
+      tabs: [],
     },
     {
       id: "livraisons",
@@ -68,51 +53,20 @@ export const supplyMenus = {
     },
   ],
   supply: [
-    { id: "dashboard", label: "Résumé", tabs: [] },
+    { id: "dashboard", label: "R\u00e9sum\u00e9", tabs: [] },
     {
       id: "",
-      label: "Demandes reçues",
+      label: "Demandes",
       tabs: [
-        ["pending", "À traiter"],
-        ["approved", "Validées"],
-        ["rejected", "Refusées"],
+        ["pending", "\u00c0 traiter"],
+        ["approved", "Valid\u00e9es"],
+        ["rejected", "Refus\u00e9es"],
+        ["all", "Toutes"],
       ],
     },
-    {
-      id: "stock",
-      label: "Stock des entrepôts",
-      tabs: [
-        ["available", "Disponible"],
-        ["reserved", "Réservé"],
-        ["products", "Par produit"],
-      ],
-    },
-    {
-      id: "preparation",
-      label: "Préparation et expédition",
-      tabs: [
-        ["prepare", "À préparer"],
-        ["ready", "Prêtes"],
-        ["shipped", "Expédiées"],
-      ],
-    },
-    {
-      id: "livraisons",
-      label: "Suivi des livraisons",
-      tabs: [
-        ["transit", "En cours"],
-        ["delivered", "Livrées"],
-        ["issues", "Avec écart"],
-      ],
-    },
-    {
-      id: "plan",
-      label: "Plan d’approvisionnement",
-      tabs: [
-        ["gaps", "Besoins non couverts"],
-        ["inbound", "Réceptions prévues"],
-      ],
-    },
+    { id: "approvisionnement", label: "Approvisionnements", tabs: [] },
+    { id: "stock", label: "Stock disponible", tabs: [] },
+    { id: "signature", label: "Ma signature", tabs: [] },
   ],
 };
 export const supplyStates = {

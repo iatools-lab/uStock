@@ -277,7 +277,10 @@ test("les propositions non transmises et les autres réseaux ne sont jamais expo
       requestsForTab(store.list(), "commercial", "", "verify")[0].id,
       b.id,
     );
-    assert.equal(supplyMenus.am.length, 5);
+    assert.deepEqual(
+      supplyMenus.am.map((m) => m.id),
+      ["dashboard", "", "besoins", "livraisons", "signature"],
+    );
   } finally {
     store.close();
   }

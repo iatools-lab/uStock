@@ -3,7 +3,6 @@ import { useState } from "react";
 export default function RequestCancelForm({
   request,
   actor,
-  onActor,
   saving,
   error,
   onSubmit,
@@ -33,15 +32,7 @@ export default function RequestCancelForm({
           {error}
         </p>
       )}
-      <label>
-        Votre nom
-        <input
-          required
-          maxLength={200}
-          value={actor}
-          onChange={(e) => onActor(e.target.value)}
-        />
-      </label>
+
       <label className="supply-note">
         Motif d’annulation
         <textarea

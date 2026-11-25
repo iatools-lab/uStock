@@ -1,3 +1,4 @@
+import {fixtureAuth} from "./auth-fixture.mjs";
 import assert from 'node:assert/strict';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import readExcel from 'read-excel-file/node';
 import { createProductionServer } from '../server/production.mjs';
 import { agingStock, concentration, redistribution, riskMatrix } from '../src/domain/strategic-stock.js';
 
-const folder=await mkdtemp(join(tmpdir(),'ukit-strategic-')),app=createProductionServer();let browser;
+const folder=await mkdtemp(join(tmpdir(),'ukit-strategic-')),app=createProductionServer({auth:fixtureAuth()});let browser;
 try{
   await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
   const origin=`http://127.0.0.1:${app.server.address().port}`;

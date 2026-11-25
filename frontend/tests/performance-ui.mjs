@@ -1,3 +1,4 @@
+import {fixtureAuth} from "./auth-fixture.mjs";
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createProductionServer } from '../server/production.mjs';
@@ -6,7 +7,7 @@ import { client } from './director-data.mjs';
 const memo=new Map();
 const fixture={query:async(sql,values=[])=>{const data=await client.query(sql,values);if((sql.includes('GROUP BY month,product_reference,status,holder_id,routing_shop_id')||sql.includes('FROM contract_sales a'))&&values[0]<'2026-10-01')return {rows:data.rows.map(r=>({...r,quantity:r.status==='DEPLOYED'?r.quantity*2:r.quantity}))};return data;}};
 const database={snapshot:params=>{const key=params.toString();if(!memo.has(key))memo.set(key,queryStock(fixture,params));return memo.get(key);},health:async()=>{},close:async()=>{}};
-const app=createProductionServer({database});let browser;
+const app=createProductionServer({auth:fixtureAuth(),database});let browser;
 try{
  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
  browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));

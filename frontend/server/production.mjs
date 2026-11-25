@@ -11,6 +11,7 @@ import {
 import { settings } from "../../backend/scripts/bi/config.mjs";
 import { productionSelection } from "./production-selection.mjs";
 import { reportDatabaseFailure } from "./database-diagnostics.mjs";
+import { createAuthService } from "./auth.mjs";
 
 const compress = promisify(gzip);
 const types = {
@@ -19,6 +20,7 @@ const types = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".ico": "image/x-icon",
   ".json": "application/json",
   ".woff2": "font/woff2",
@@ -27,6 +29,7 @@ const types = {
 export function createProductionServer({
   database = createLocalDatabase({ selectionStore: productionSelection() }),
   dist = fileURLToPath(new URL("../dist", import.meta.url)),
+  auth = createAuthService(),
 } = {}) {
   const root = resolve(dist),
     routes = [];
@@ -59,6 +62,11 @@ export function createProductionServer({
         return;
       }
       const route = routes.find((r) => url.pathname === r.path);
+      req.userManagerChoices = () =>
+        database.recipientChoices
+          ? database.recipientChoices()
+          : database.areaManagerWorkspace();
+      if (await auth.handle(req, res)) return;
       if (url.pathname === "/favicon.ico") {
         res.statusCode = 302;
         res.setHeader("Location", "/favicon.svg");
@@ -69,17 +77,21 @@ export function createProductionServer({
         if (
           req.method !== "GET" &&
           !(
-            ["/api/analysis-selection", "/api/supply-requests"].includes(
-              url.pathname,
-            ) && req.method === "POST"
+            [
+              "/api/analysis-selection",
+              "/api/supply-requests",
+              "/api/direct-shipments",
+            ].includes(url.pathname) && req.method === "POST"
           )
         ) {
           res.statusCode = 405;
           res.setHeader(
             "Allow",
-            ["/api/analysis-selection", "/api/supply-requests"].includes(
-              url.pathname,
-            )
+            [
+              "/api/analysis-selection",
+              "/api/supply-requests",
+              "/api/direct-shipments",
+            ].includes(url.pathname)
               ? "GET, POST"
               : "GET",
           );
@@ -180,6 +192,7 @@ export function createProductionServer({
         server.closeIdleConnections();
       });
       await database.close();
+      await auth.close?.();
     },
   };
 }

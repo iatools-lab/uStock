@@ -6,6 +6,7 @@ import {
   readShipment,
   fulfillmentMethods,
 } from "./supply-fulfillment.mjs";
+export { text, note, count, proposalFields, productLines };
 
 export class SupplyError extends Error {
   constructor(message, status = 400) {
@@ -39,14 +40,16 @@ function proposalFields(body, catalogue) {
     new Date(body.neededOn).toISOString().slice(0, 10) !== body.neededOn
   )
     fail("Date de besoin invalide.");
-  if (
-    !Array.isArray(body.lines) ||
-    !body.lines.length ||
-    body.lines.length > 100
-  )
+  return {
+    lines: productLines(body.lines, catalogue),
+    message: note(body.note || ""),
+  };
+}
+function productLines(input, catalogue) {
+  if (!Array.isArray(input) || !input.length || input.length > 100)
     fail("Ajoutez au moins un produit.");
   const seen = new Set();
-  const lines = body.lines.map((line) => {
+  const lines = input.map((line) => {
     const p = catalogue.products.find((p) => p.id === line.productId);
     if (!p || seen.has(p.id))
       fail("Produit inconnu ou présent plusieurs fois.");
@@ -55,7 +58,7 @@ function proposalFields(body, catalogue) {
     if (!requested) fail("La quantité demandée doit être positive.");
     return { productId: p.id, productName: p.name, requested };
   });
-  return { lines, message: note(body.note || "") };
+  return lines;
 }
 export function openSupplyStore(
   filename = process.env.UKIT_SUPPLY_FILE ||
@@ -64,7 +67,7 @@ export function openSupplyStore(
   const db = new DatabaseSync(filename);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS supply_request(id TEXT PRIMARY KEY,request_key TEXT UNIQUE NOT NULL,manager_id TEXT NOT NULL,manager_name TEXT NOT NULL,author TEXT NOT NULL,needed_on TEXT NOT NULL,note TEXT NOT NULL,status TEXT NOT NULL,version INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,warehouse_id TEXT,warehouse_name TEXT,reviewer TEXT,review_note TEXT NOT NULL DEFAULT '');
- CREATE TABLE IF NOT EXISTS supply_line(request_id TEXT NOT NULL,product_id TEXT NOT NULL,product_name TEXT NOT NULL,requested INTEGER NOT NULL CHECK(requested>0),approved INTEGER NOT NULL DEFAULT 0 CHECK(approved>=0 AND approved<=requested),PRIMARY KEY(request_id,product_id));
+ CREATE TABLE IF NOT EXISTS supply_line(request_id TEXT NOT NULL,product_id TEXT NOT NULL,product_name TEXT NOT NULL,requested INTEGER NOT NULL CHECK(requested>0),approved INTEGER NOT NULL DEFAULT 0 CHECK(approved>=0),PRIMARY KEY(request_id,product_id));
  CREATE TABLE IF NOT EXISTS supply_history(id INTEGER PRIMARY KEY,request_id TEXT NOT NULL,action TEXT NOT NULL,actor TEXT NOT NULL,note TEXT NOT NULL,created_at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS supply_status ON supply_request(status,warehouse_id);
  CREATE INDEX IF NOT EXISTS supply_history_request ON supply_history(request_id,id);`);
@@ -332,8 +335,7 @@ export function openSupplyStore(
         let total = 0;
         for (const line of r.lines) {
           const approved = quantities.get(line.productId);
-          if (approved === undefined || approved > line.requested)
-            fail("Une quantité validée ne peut pas dépasser la demande.");
+          if (approved === undefined) fail("Toutes les lignes doivent être vérifiées.");
           const physical =
             catalogue.stock.find(
               (s) =>

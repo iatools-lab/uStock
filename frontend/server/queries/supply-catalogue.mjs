@@ -55,6 +55,20 @@ export function supplyEstimates(analysis, areaManagers) {
   };
 }
 
+export function shopSupplyEstimates(analysis, shops) {
+  const names = new Map(shops.map((s) => [s.value, s.label]));
+  return forecastNeeds(analysis, "shopId", 90, 14, names)
+    .detail.filter((r) => r.id !== "__unknown__" && r.need > 0)
+    .map((r) => ({
+      shopId: r.id,
+      shopName: names.get(r.id) || r.id,
+      productId: r.product,
+      productName: r.productName,
+      stock: r.stock,
+      estimatedNeed: r.need,
+    }));
+}
+
 export async function querySupplyProducts(client, selection) {
   const values = [];
   const included = inclusionSQL(selection, values);

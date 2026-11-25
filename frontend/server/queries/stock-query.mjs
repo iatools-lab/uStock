@@ -676,7 +676,9 @@ export async function queryStock(
       )
     ).rows,
   };
-  const relevant = new Set(grouped.map((row) => row.holderId));
+  const relevant = new Set(
+    grouped.flatMap((row) => [row.holderId, row.shopId]).filter(Boolean),
+  );
   for (const [name, field] of Object.entries({
     regions: "region",
     zones: "zone",

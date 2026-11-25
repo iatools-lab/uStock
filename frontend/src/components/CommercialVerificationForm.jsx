@@ -3,7 +3,6 @@ import { useState } from "react";
 export default function CommercialVerificationForm({
   request,
   actor,
-  onActor,
   saving,
   onSubmit,
 }) {
@@ -33,15 +32,7 @@ export default function CommercialVerificationForm({
         {request.neededOn.split("-").reverse().join("/")}
       </p>
       {request.note && <p>{request.note}</p>}
-      <label>
-        Commercial
-        <input
-          required
-          maxLength={200}
-          value={actor}
-          onChange={(e) => onActor(e.target.value)}
-        />
-      </label>
+
       {!refusing &&
         request.lines.map((l) => (
           <label className="supply-note" key={l.productId}>

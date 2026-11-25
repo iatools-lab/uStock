@@ -1,3 +1,5 @@
+import AccountMenu from "../auth/AccountMenu.jsx";
+import { useAuth } from "../auth/AuthContext.jsx";
 import WorkspaceFilters, {
   FilterToolbar,
 } from "../components/WorkspaceFilters.jsx";
@@ -9,6 +11,7 @@ import { LiveNationalStock, LiveStockMap } from "./LiveDirectorViews.jsx";
 import StrategicPerformance from "./StrategicPerformance.jsx";
 import { LiveAnalytics, LiveForecast } from "./LiveAnalytics.jsx";
 import RoleNavigation from "../navigation/RoleNavigation.jsx";
+import SupplyNavigation from "../navigation/SupplyNavigation.jsx";
 import {
   Boxes,
   PackageCheck,
@@ -64,9 +67,15 @@ const filterKeys = [
   "status",
   "search",
 ];
-export default function DataWorkspace() {
+export default function DataWorkspace({
+  supplyStock = false,
+  commercialStock = false,
+}) {
+  const operationalStock = supplyStock || commercialStock;
+  const { user } = useAuth();
   const role = "dg";
-  const { "*": menu = "" } = useParams();
+  const { "*": routeMenu = "" } = useParams();
+  const menu = operationalStock ? "stock-national" : routeMenu;
   const [page, setPage] = useState(1),
     [retry, setRetry] = useState(0),
     [state, setState] = useState({ loading: true });
@@ -87,8 +96,9 @@ export default function DataWorkspace() {
       localStorage.setItem("upowa:sidebar:collapsed", String(value));
     } catch {}
   };
-  const menuLabel =
-    MENUS[role].find((item) => item.path === menu)?.label || "Vue d’ensemble";
+  const menuLabel = supplyStock
+    ? "Stock disponible"
+    : MENUS[role].find((item) => item.path === menu)?.label || "Vue d’ensemble";
   const endpoint = "/api/local-stock";
   const view = liveView(role, menu);
   const [levels, setLevels] = useState({}),
@@ -310,28 +320,40 @@ export default function DataWorkspace() {
               <small className="brand__tagline">tracking des kits</small>
             </div>
           </div>
-          <div className="sidebar__eyebrow">Pilotage</div>
-          <RoleNavigation role={role} />
+          <div className="sidebar__eyebrow">
+            {operationalStock ? "Approvisionnement" : "Pilotage"}
+          </div>
+          {operationalStock ? (
+            <SupplyNavigation
+              role={commercialStock ? "commercial" : "supply"}
+            />
+          ) : (
+            <RoleNavigation role={role} />
+          )}
           <div className="sidebar__bottom">
-            <div className="profile-card">
-              <div className="avatar">ST</div>
-              <div>
-                <strong>{ROLE_LABELS[role]}</strong>
-                <span>{scope.title}</span>
-              </div>
-            </div>
+            <AccountMenu />
           </div>
         </aside>
         <main id="dashboard" className="main-content" tabIndex={-1}>
           <header className="topbar">
             <div>
-              <p className="page-kicker">{ROLE_LABELS[role]}</p>
+              <p className="page-kicker">
+                {commercialStock
+                  ? "Équipe commerciale"
+                  : supplyStock
+                    ? "Supply chain"
+                    : ROLE_LABELS[role]}
+              </p>
               <h1>{menuLabel}</h1>
             </div>
-            <Link className="secondary-button" to="/commercial">
-              Demandes de stock
-            </Link>
+            {!operationalStock && user.role === "admin" && (
+              <Link className="secondary-button" to="/commercial">
+                Demandes de stock
+              </Link>
+            )}
             <FilterToolbar
+              searchValue={filters.search}
+              onSearch={(search) => updateFilters({ search })}
               filters={filters}
               open={filtersOpen}
               onToggle={() => setFiltersOpen((v) => !v)}

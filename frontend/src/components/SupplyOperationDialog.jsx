@@ -13,7 +13,6 @@ export default function SupplyOperationDialog({
   role,
   data,
   actor,
-  onActor,
   saving,
   onClose,
   onSubmit,
@@ -98,16 +97,7 @@ export default function SupplyOperationDialog({
             {operation.error}
           </p>
         )}
-        <label>
-          Votre nom
-          <input
-            required
-            value={actor}
-            maxLength={200}
-            onChange={(e) => onActor(e.target.value)}
-            disabled={saving}
-          />
-        </label>
+
         {action === "prepare" && (
           <>
             <label>

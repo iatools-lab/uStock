@@ -3,6 +3,13 @@
   background: #f3f6fa;
   color: #18324e;
 }
+.direct-actions {
+  justify-content: flex-end;
+  margin-bottom: 20px;
+}
+.direct-supply .overview-kpis {
+  margin-bottom: 22px;
+}
 .supply-summary {
   display: grid;
   gap: 20px;

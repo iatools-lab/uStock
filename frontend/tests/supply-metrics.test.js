@@ -1,6 +1,47 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { supplyMetrics } from "../src/domain/supply-metrics.js";
+
+test("les réceptions AM réunissent les envois libres et les demandes sans doublon", () => {
+  const data = {
+    catalogue: {},
+    requests: [{ status: "SHIPPED", lines: [{ shipped: 2 }] }],
+    shipments: [
+      { requestId: "demande", status: "SHIPPED", lines: [{ sent: 2 }] },
+      { requestId: null, status: "SHIPPED", lines: [{ sent: 3 }] },
+      {
+        requestId: null,
+        status: "DISPUTED",
+        lines: [{ sent: 4, received: 1 }],
+      },
+    ],
+  };
+  const metrics = new Map(supplyMetrics(data, "am", "livraisons"));
+  assert.equal(metrics.get("Kits à réceptionner"), 5);
+  assert.equal(metrics.get("Livraisons en transit"), 2);
+  assert.equal(metrics.get("Kits réceptionnés"), 1);
+  assert.equal(metrics.get("Livraisons avec écart ouvert"), 1);
+  assert.equal(
+    new Map(supplyMetrics(data, "am", "dashboard")).get("Kits à réceptionner"),
+    5,
+  );
+});
+
+test("le résumé inclut les envois libres sans recompter les expéditions liées aux demandes", () => {
+  const data = {
+    catalogue: { stock: [] },
+    requests: [{ status: "SHIPPED", lines: [{ shipped: 2 }] }],
+    shipments: [
+      { requestId: "demande", status: "SHIPPED", lines: [{ sent: 2 }] },
+      { requestId: null, status: "SHIPPED", lines: [{ sent: 3 }] },
+      { requestId: null, status: "RECEIVED", lines: [{ sent: 9 }] },
+    ],
+  };
+  assert.equal(
+    new Map(supplyMetrics(data, "supply", "dashboard")).get("Kits en transit"),
+    5,
+  );
+});
 const request = (status, requested = 5, approved = 0) => ({
   status,
   lines: [

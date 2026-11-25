@@ -27,14 +27,35 @@ export function supplyMetrics(data, role, page) {
       ),
     0,
   );
+  const directTransit = (data.shipments || []).filter(
+    (s) => !s.requestId && s.status === "SHIPPED",
+  );
   const transit = at("SHIPPED"),
     received = at("RECEIVED", "DISPUTED", "RESOLVED");
   if (page === "livraisons")
     return [
-      ["Livraisons en transit", transit.length],
-      ["Kits à réceptionner", units(transit, "shipped")],
-      ["Kits réceptionnés", units(received, "received")],
-      ["Livraisons avec écart ouvert", at("DISPUTED").length],
+      ["Livraisons en transit", transit.length + directTransit.length],
+      [
+        "Kits à réceptionner",
+        units(transit, "shipped") + units(directTransit, "sent"),
+      ],
+      [
+        "Kits réceptionnés",
+        units(received, "received") +
+          units(
+            (data.shipments || []).filter(
+              (s) => !s.requestId && s.status !== "SHIPPED",
+            ),
+            "received",
+          ),
+      ],
+      [
+        "Livraisons avec écart ouvert",
+        at("DISPUTED").length +
+          (data.shipments || []).filter(
+            (s) => !s.requestId && s.status === "DISPUTED",
+          ).length,
+      ],
     ];
   if (role === "am") {
     if (page === "besoins")
@@ -46,7 +67,12 @@ export function supplyMetrics(data, role, page) {
       ];
     if (page === "activite")
       return [
-        ["Kits vendus sur 90 jours", sales],
+        [
+          data.activePeriod
+            ? "Ventes sur la période"
+            : "Kits vendus sur 90 jours",
+          sales,
+        ],
         [
           "Produits vendus sur 90 jours",
           new Set(
@@ -61,9 +87,17 @@ export function supplyMetrics(data, role, page) {
     if (page === "dashboard")
       return [
         ["Stock disponible de mon réseau", available],
-        ["Kits vendus sur 90 jours", sales],
+        [
+          data.activePeriod
+            ? "Ventes sur la période"
+            : "Kits vendus sur 90 jours",
+          sales,
+        ],
         ["Besoins en attente", at("PROPOSED", "SUBMITTED").length],
-        ["Kits à réceptionner", units(transit, "shipped")],
+        [
+          "Kits à réceptionner",
+          units(transit, "shipped") + units(directTransit, "sent"),
+        ],
       ];
     return [
       ["Stock disponible de mon réseau", available],
@@ -153,7 +187,16 @@ export function supplyMetrics(data, role, page) {
       ["Kits disponibles après réservation", warehouseFree],
       ["Demandes à traiter", at("SUBMITTED").length],
       ["Kits à préparer", units(at("APPROVED"), "approved")],
-      ["Kits en transit", units(transit, "shipped")],
+      [
+        "Kits en transit",
+        units(transit, "shipped") +
+          units(
+            (data.shipments || []).filter(
+              (s) => !s.requestId && s.status === "SHIPPED",
+            ),
+            "sent",
+          ),
+      ],
     ];
   return [
     ["Demandes à traiter", at("SUBMITTED").length],

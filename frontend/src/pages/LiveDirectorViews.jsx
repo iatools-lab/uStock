@@ -4,7 +4,7 @@ import SalesDownload from "../components/SalesDownload.jsx";
 import KpiDownload from "../components/KpiDownload.jsx";
 import { stockScope } from "../domain/stock-scope.js";
 import { BarChart } from "../components/ApexCharts.jsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ProductMixDialog from "../components/ProductMixDialog.jsx";
 import { ChartInfo } from "../components/ChartFrame.jsx";
 import { MapPin, ChevronRight, Plus, Minus, LocateFixed } from "lucide-react";
@@ -82,17 +82,31 @@ function Mix({ group, onClose, onExplore, exportContext }) {
     />
   );
 }
-export function LiveNationalStock({ data, level, onLevel, filters, onFilter }) {
+export function LiveNationalStock({
+  data,
+  level,
+  onLevel,
+  filters,
+  onFilter,
+  levels = NATIONAL_LEVELS,
+  compact = false,
+  searchValue = "",
+}) {
   const [search, setSearch] = useState(""),
     [focus, setFocus] = useState(null),
     [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [searchValue, filters.search, level]);
   const rows = territoryGroups(data.territories?.rows),
     label = NATIONAL_LEVELS.find(([key]) => key === level)?.[1] || "Zone";
   const selected = focus ? rows.find((row) => row.key === focus) : null;
   const visible = rows.filter((row) =>
     row.label
       .toLocaleLowerCase("fr")
-      .includes(search.trim().toLocaleLowerCase("fr")),
+      .includes(
+        (searchValue || filters.search || search)
+          .trim()
+          .toLocaleLowerCase("fr"),
+      ),
   );
   const drill = (row) => {
     setFocus(null);
@@ -111,127 +125,127 @@ export function LiveNationalStock({ data, level, onLevel, filters, onFilter }) {
   };
   return (
     <div className="national-stock" data-live-view="stock">
-      <KpiScope filters={filters} options={data.options} />
-      <div className="national-summary">
-        <div>
-          <p className="eyebrow">
-            {stockScope(filters, data.options).title}
-            <KpiDownload
-              data={data}
-              filters={filters}
-              count={data.metrics.total.value}
-              title="Parc analysé"
-            />
-          </p>
-          <strong>
-            {quantity(data.metrics.total.value)} <span>équipements</span>
-          </strong>
-        </div>
-        <div>
-          <span>
-            Kits disponibles
-            <KpiDownload
-              data={data}
-              filters={filters}
-              metric="instock"
-              count={data.metrics.instock.value}
-              title="Kits disponibles"
-            />
-          </span>
-          <strong>{quantity(data.metrics.instock.value)}</strong>
-        </div>
-        <div>
-          <span>
-            Déployés / vendus
-            <SalesDownload
-              data={data}
-              filters={filters}
-              expectedCount={data.metrics.deployed.value}
-            />
-          </span>
-          <strong>{quantity(data.metrics.deployed.value)}</strong>
-        </div>
-        <div>
-          <span>
-            Défectueux
-            <KpiDownload
-              data={data}
-              filters={filters}
-              metric="defective"
-              count={data.metrics.defective.value}
-              title="Défectueux"
-            />
-          </span>
-          <strong>{quantity(data.metrics.defective.value)}</strong>
-        </div>
-      </div>
-      <nav className="stock-breadcrumbs" aria-label="Chemin du stock">
-        <button
-          onClick={() => {
-            onFilter(
-              Object.fromEntries([
-                ...LIVE_LEVELS.map(([key]) => [key, ""]),
-                ["holderKind", ""],
-              ]),
-            );
-            onLevel("zone");
-            setFocus(null);
-          }}
-        >
-          Stock national
-        </button>
-        {LIVE_LEVELS.filter(([key]) => filters[key]).map(([key, title]) => (
-          <span key={key}>
-            <ChevronRight size={13} />
+      {!compact && (
+        <>
+          <KpiScope filters={filters} options={data.options} />
+          <div className="national-summary">
+            <div>
+              <p className="eyebrow">
+                {stockScope(filters, data.options).title}
+                <KpiDownload
+                  data={data}
+                  filters={filters}
+                  count={data.metrics.total.value}
+                  title="Parc analysé"
+                />
+              </p>
+              <strong>
+                {quantity(data.metrics.total.value)} <span>équipements</span>
+              </strong>
+            </div>
+            <div>
+              <span>
+                Kits disponibles
+                <KpiDownload
+                  data={data}
+                  filters={filters}
+                  metric="instock"
+                  count={data.metrics.instock.value}
+                  title="Kits disponibles"
+                />
+              </span>
+              <strong>{quantity(data.metrics.instock.value)}</strong>
+            </div>
+            <div>
+              <span>
+                Déployés / vendus
+                <SalesDownload
+                  view="stock"
+                  data={data}
+                  filters={filters}
+                  expectedCount={data.metrics.deployed.value}
+                />
+              </span>
+              <strong>{quantity(data.metrics.deployed.value)}</strong>
+            </div>
+            <div>
+              <span>
+                Défectueux
+                <KpiDownload
+                  data={data}
+                  filters={filters}
+                  metric="defective"
+                  count={data.metrics.defective.value}
+                  title="Défectueux"
+                />
+              </span>
+              <strong>{quantity(data.metrics.defective.value)}</strong>
+            </div>
+          </div>
+          <nav className="stock-breadcrumbs" aria-label="Chemin du stock">
             <button
               onClick={() => {
-                onFilter({ [key]: "" });
-                onLevel(key);
+                onFilter(
+                  Object.fromEntries([
+                    ...LIVE_LEVELS.map(([key]) => [key, ""]),
+                    ["holderKind", ""],
+                  ]),
+                );
+                onLevel("zone");
                 setFocus(null);
-                setSearch("");
-                setPage(1);
               }}
             >
-              {title} : {filters[key]}
+              Stock national
             </button>
-          </span>
-        ))}
-        {filters.holderKind === "central" && <span>Entrepôts</span>}
-      </nav>
-      <section className="panel distribution-panel">
-        <div className="distribution-heading">
-          <div>
-            <h2>Répartition par {label.toLocaleLowerCase("fr")}</h2>
-            <p className="panel__subtitle"></p>
-          </div>
-        </div>
-        <div className="distribution-controls">
-          <div className="level-tabs" aria-label="Niveau de détail">
-            {NATIONAL_LEVELS.map(([key, title]) => (
-              <button
-                key={key}
-                aria-pressed={level === key}
-                onClick={() => {
-                  onLevel(key);
-                  setFocus(null);
-                  setSearch("");
-                  setPage(1);
-                }}
-              >
-                {title}
-              </button>
+            {LIVE_LEVELS.filter(([key]) => filters[key]).map(([key, title]) => (
+              <span key={key}>
+                <ChevronRight size={13} />
+                <button
+                  onClick={() => {
+                    onFilter({ [key]: "" });
+                    onLevel(key);
+                    setFocus(null);
+                    setSearch("");
+                    setPage(1);
+                  }}
+                >
+                  {title} : {filters[key]}
+                </button>
+              </span>
             ))}
+            {filters.holderKind === "central" && <span>Entrepôts</span>}
+          </nav>
+        </>
+      )}
+      <section className="panel distribution-panel">
+        {!compact && (
+          <div className="distribution-heading">
+            <div>
+              <h2>Répartition par {label.toLocaleLowerCase("fr")}</h2>
+              <p className="panel__subtitle"></p>
+            </div>
           </div>
-          <input
-            aria-label="Rechercher un lieu"
-            placeholder="Rechercher un lieu…"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
+        )}
+        {!compact && (
+          <div className="distribution-controls">
+            <div className="level-tabs" aria-label="Niveau de détail">
+              {levels.map(([key, title]) => (
+                <button
+                  key={key}
+                  aria-pressed={level === key}
+                  onClick={() => {
+                    onLevel(key);
+                    setFocus(null);
+                    setSearch("");
+                    setPage(1);
+                  }}
+                >
+                  {title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="territory-grid">
           {visible.slice((page - 1) * 18, page * 18).map((row) => (
             <article
@@ -276,6 +290,7 @@ export function LiveNationalStock({ data, level, onLevel, filters, onFilter }) {
                 <span>
                   <strong>{quantity(row.deployed)}</strong> Déployés / vendus
                   <SalesDownload
+                    view="stock"
                     data={data}
                     filters={filters}
                     groupLevel={level}
@@ -342,6 +357,7 @@ export function LiveNationalStock({ data, level, onLevel, filters, onFilter }) {
         <Mix
           group={selected}
           exportContext={{
+            view: "stock",
             data,
             filters,
             groupLevel: level,

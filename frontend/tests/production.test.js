@@ -1,3 +1,4 @@
+import {fixtureAuth} from "./auth-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp,writeFile,mkdir,rm } from 'node:fs/promises';
@@ -9,7 +10,7 @@ import { productionSelection } from '../server/production-selection.mjs';
 test('le serveur production sert la SPA, protège les fichiers et conserve les API',async()=>{
   const folder=await mkdtemp(join(tmpdir(),'ukit-prod-'));let closed=false;
   await mkdir(join(folder,'assets'));await writeFile(join(folder,'index.html'),'<html>dashboard</html>');await writeFile(join(folder,'assets','app.js'),'let x=1;'.repeat(300));
-  const app=createProductionServer({dist:folder,database:{snapshot:async params=>({role:params.get('role'),payload:'x'.repeat(2000)}),administration:async()=>({total:1}),saveSelection:async()=>({revision:2}),health:async()=>{},close:async()=>{closed=true;}}});
+  const app=createProductionServer({auth:fixtureAuth(),dist:folder,database:{snapshot:async params=>({role:params.get('role'),payload:'x'.repeat(2000)}),administration:async()=>({total:1}),saveSelection:async()=>({revision:2}),health:async()=>{},close:async()=>{closed=true;}}});
   try{
     await new Promise(done=>app.server.listen(0,'127.0.0.1',done));const base=`http://127.0.0.1:${app.server.address().port}`;
     const page=await fetch(base+'/directeur/analytique',{headers:{accept:'text/html'}});assert.equal(await page.text(),'<html>dashboard</html>');assert.equal(page.headers.get('cache-control'),'no-cache');

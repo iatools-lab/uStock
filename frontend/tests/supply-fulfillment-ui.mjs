@@ -1,8 +1,11 @@
+import { fixtureAuth } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createProductionServer } from "../server/production.mjs";
 import { assertSupplyAction } from "../server/supply-access.mjs";
 import { openSupplyStore } from "../server/supply-store.mjs";
+import { queryStock } from "../server/queries/stock-query.mjs";
+import { client } from "./director-data.mjs";
 
 const catalogue = {
   areaManagers: [{ id: "AM", name: "Area manager Centre" }],
@@ -41,6 +44,8 @@ store.review(
   catalogue,
 );
 const database = {
+  directWorkspace: async () => ({ shipments: [] }),
+  snapshot: (params) => queryStock(client, params),
   async supplyWorkspace() {
     return {
       catalogue,
@@ -77,7 +82,7 @@ const database = {
   health: async () => {},
   close: async () => store.close(),
 };
-const app = createProductionServer({ database });
+const app = createProductionServer({ auth: fixtureAuth(), database });
 let browser;
 try {
   await new Promise((done) => app.server.listen(0, "127.0.0.1", done));
@@ -87,8 +92,7 @@ try {
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base + "/supply-chain/preparation");
-  await page.getByRole("button", { name: "Préparer", exact: true }).click();
-  await page.getByLabel("Votre nom").fill("Supply test");
+  await page.getByRole("button", { name: "Approvisionner", exact: true }).click();
   await page.getByLabel("KIT1", { exact: true }).check();
   await page.getByLabel("KIT2", { exact: true }).check();
   await page.getByRole("button", { name: "Confirmer", exact: true }).click();
@@ -109,7 +113,6 @@ try {
   await page
     .getByRole("button", { name: "Confirmer la réception", exact: true })
     .click();
-  await page.getByLabel("Votre nom").fill("Commercial test");
   await page
     .getByLabel("Réception KIT2", { exact: true })
     .selectOption("MISSING");
@@ -152,6 +155,13 @@ try {
   assert.equal(catalogue.stock[0].quantity, 10);
   for (const role of ["commercial", "supply-chain"]) {
     await page.goto(base + `/${role}/stock`);
+    if (["supply-chain", "commercial"].includes(role)) {
+      await page.locator('.territory-card--unassigned .territory-mix-button').click();
+      await page.getByRole('dialog').waitFor();
+      assert.ok((await page.getByRole('dialog').innerText()).includes('Kit Alpha'));
+      await page.getByRole('button', { name: 'Fermer le mix produit' }).click();
+      continue;
+    }
     await page.getByRole("table").waitFor();
     assert.ok((await page.getByRole("table").innerText()).includes("Kit Jua"));
   }

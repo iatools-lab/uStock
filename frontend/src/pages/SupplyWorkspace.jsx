@@ -1,24 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import DirectSupply from "../components/DirectSupply.jsx";
+import StatusTabs from "../components/StatusTabs.jsx";
+import SignatureEditor from "../components/SignatureEditor.jsx";
+import OperationalFilters from "../components/OperationalFilters.jsx";
+import { FilterToolbar } from "../components/WorkspaceFilters.jsx";
 import {
-  Link,
+  operationalFilterKeys,
+  filterOperationalData,
+} from "../domain/operational-filters.js";
+import { useAuth, authFetch } from "../auth/AuthContext.jsx";
+import AccountMenu from "../auth/AccountMenu.jsx";
+import SupplyNavigation from "../navigation/SupplyNavigation.jsx";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
   NavLink,
   useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
 import {
-  ArrowLeft,
-  LayoutDashboard,
   PanelLeftOpen,
   PanelLeftClose,
-  ClipboardList,
   Boxes,
-  PackagePlus,
   Plus,
-  RefreshCw,
   Send,
   Trash2,
-  Truck,
 } from "lucide-react";
 import AreaManagerModules from "../components/AreaManagerModules.jsx";
 import AreaManagerNeeds from "../components/AreaManagerNeeds.jsx";
@@ -59,9 +64,17 @@ const when = (value) =>
     timeZone: "Africa/Douala",
   }).format(new Date(value));
 const qty = (value) => Number(value || 0).toLocaleString("fr-FR");
-async function api(role, body, signal, kitsFor, managerId, kits = false) {
-  const response = await fetch(
-    `/api/supply-requests?role=${role}${managerId ? "&managerId=" + encodeURIComponent(managerId) : ""}${kits ? "&kits=true" : ""}${kitsFor ? "&kitsFor=" + encodeURIComponent(kitsFor) : ""}`,
+async function api(
+  role,
+  body,
+  signal,
+  kitsFor,
+  managerId,
+  kits = false,
+  filters = {},
+) {
+  const response = await authFetch(
+    `/api/supply-requests?role=${role}${managerId ? "&managerId=" + encodeURIComponent(managerId) : ""}${kits ? "&kits=true" : ""}${kitsFor ? "&kitsFor=" + encodeURIComponent(kitsFor) : ""}&${new URLSearchParams(Object.entries(filters).filter(([, v]) => v))}`,
     {
       signal,
       cache: "no-store",
@@ -100,25 +113,103 @@ function defaultLines(request, data, warehouse) {
 
 export default function SupplyWorkspace({ role }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const supply = role === "supply",
     am = role === "am";
   const { "*": menu = "" } = useParams();
-  const [tabs, setTabs] = useSearchParams();
-  const managerId = am ? tabs.get("managerId") || "" : "";
-  const menus = supplyMenus[role],
-    activeMenu = menus.find((m) => m.id === menu) || menus[0];
+  const [tabs, setSearchParams] = useSearchParams();
+  const filters = useMemo(
+    () =>
+      Object.fromEntries(
+        operationalFilterKeys.map((key) => [key, tabs.get(key) || ""]),
+      ),
+    [tabs],
+  );
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const setFilters = (patch) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(patch)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      return next;
+    });
+  const setTabs = (next) =>
+    setSearchParams({
+      ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
+      ...next,
+    });
+  const managerId = am
+    ? user.role === "am"
+      ? user.managerId
+      : tabs.get("managerId") || user.managerId || ""
+    : "";
+  const menus = supplyMenus[role];
+  // Les anciens liens restent utilisables pour terminer les dossiers déjà préparés.
+  const previousPages = supply
+    ? {
+        preparation: {
+          id: "preparation",
+          label: "Approvisionnements",
+          tabs: [
+            ["prepare", "À préparer"],
+            ["ready", "Prêtes"],
+            ["shipped", "Expédiées"],
+          ],
+        },
+        livraisons: {
+          id: "livraisons",
+          label: "Approvisionnements",
+          tabs: [
+            ["transit", "En cours"],
+            ["delivered", "Livrées"],
+            ["issues", "Avec écart"],
+          ],
+        },
+        plan: {
+          id: "plan",
+          label: "Approvisionnements",
+          tabs: [
+            ["gaps", "Besoins non couverts"],
+            ["inbound", "Réceptions prévues"],
+          ],
+        },
+      }
+    : am
+      ? {
+          approvisionnement: {
+            id: "livraisons",
+            label: "Mes réceptions",
+            tabs: [],
+          },
+          activite: {
+            id: "activite",
+            label: "Mon activité",
+            tabs: [
+              ["sales", "Ventes"],
+              ["stock", "Évolution du stock"],
+            ],
+          },
+        }
+      : {};
+  const activeMenu =
+    menus.find((m) => m.id === menu) || previousPages[menu] || menus[0];
   const activeTab = activeMenu.tabs.some(([id]) => id === tabs.get("tab"))
     ? tabs.get("tab")
     : activeMenu.tabs[0]?.[0] || "";
+  const direct = activeMenu.id === "approvisionnement";
   const basePath = am
     ? "/area-manager"
     : supply
       ? "/supply-chain"
       : "/commercial";
   const [operation, setOperation] = useState(null);
+  const [kitsProduct, setKitsProduct] = useState(null);
   useEffect(() => {
     setSelected(null);
     setOperation(null);
+    setKitsProduct(null);
     setCreating(false);
     setSearch("");
     setMessage("");
@@ -148,18 +239,22 @@ export default function SupplyWorkspace({ role }) {
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
-  const [actor, setActor] = useState(() => {
-    try {
-      return sessionStorage.getItem(`ustock:request-actor:${role}`) || "";
-    } catch {
-      return "";
-    }
-  });
+  const actor = user.name;
   const [draft, setDraft] = useState(null),
     [warehouse, setWarehouse] = useState(""),
     [approved, setApproved] = useState({}),
     [reviewNote, setReviewNote] = useState("");
   useEffect(() => {
+    if (direct || activeMenu.id === "signature") {
+      setState({
+        data: {
+          requests: [],
+          manager: am ? { id: managerId } : null,
+          catalogue: { warehouses: [], stock: [] },
+        },
+      });
+      return;
+    }
     const controller = new AbortController();
     setState((previous) => {
       const sameScope = !am || (previous.data?.manager?.id || "") === managerId;
@@ -169,7 +264,7 @@ export default function SupplyWorkspace({ role }) {
         error: null,
       };
     });
-    api(role, null, controller.signal, null, managerId)
+    api(role, null, controller.signal, null, managerId, false, filters)
       .then((data) => {
         if (!controller.signal.aborted) setState({ data });
       })
@@ -182,7 +277,15 @@ export default function SupplyWorkspace({ role }) {
           }));
       });
     return () => controller.abort();
-  }, [role, revision, managerId, am]);
+  }, [
+    role,
+    revision,
+    managerId,
+    am,
+    direct,
+    activeMenu.id === "signature",
+    am && activeMenu.id !== "livraisons" ? JSON.stringify(filters) : "",
+  ]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (!document.hidden && !saving) setRevision((r) => r + 1);
@@ -192,12 +295,6 @@ export default function SupplyWorkspace({ role }) {
   const data =
       am && (state.data?.manager?.id || "") !== managerId ? null : state.data,
     request = data?.requests?.find((r) => r.id === selected);
-  function setName(value) {
-    setActor(value);
-    try {
-      sessionStorage.setItem(`ustock:request-actor:${role}`, value);
-    } catch {}
-  }
   function openRequest(r) {
     setSelected(r.id);
     setCreating(false);
@@ -228,6 +325,23 @@ export default function SupplyWorkspace({ role }) {
   function requestAction(action, r) {
     setError("");
     setMessage("");
+    if (
+      supply &&
+      menu !== "preparation" &&
+      action === "prepare" &&
+      r.status === "APPROVED"
+    ) {
+      navigate(
+        `${basePath}/approvisionnement?requestId=${encodeURIComponent(r.id)}`,
+      );
+      return;
+    }
+    if (r?.directShipmentId && action === "receive") {
+      navigate(
+        `${basePath}/livraisons${managerId ? `?managerId=${encodeURIComponent(managerId)}` : ""}`,
+      );
+      return;
+    }
     if (action === "review") {
       openRequest(r);
       return;
@@ -256,13 +370,7 @@ export default function SupplyWorkspace({ role }) {
     setError("");
     setMessage("");
     try {
-      const result = await api(
-        role,
-        { ...body, actor: actor.trim() },
-        undefined,
-        undefined,
-        managerId,
-      );
+      const result = await api(role, body, undefined, undefined, managerId);
       setOperation(null);
       if (
         ["create", "update", "approve", "reject", "cancel"].includes(
@@ -331,8 +439,9 @@ export default function SupplyWorkspace({ role }) {
       setSaving(false);
     }
   }
+  const displayData = filterOperationalData(data, filters);
   const filtered = requestsForTab(
-    data?.requests || [],
+    displayData?.requests || [],
     role,
     activeMenu.id,
     activeTab,
@@ -342,11 +451,11 @@ export default function SupplyWorkspace({ role }) {
       .includes(search.toLocaleLowerCase("fr")),
   );
   const loadManagerKits = useCallback(
-    (signal) => api("am", null, signal, null, managerId, true),
-    [managerId],
+    (signal) => api("am", null, signal, null, managerId, true, filters),
+    [managerId, JSON.stringify(filters)],
   );
   const workspaceReady = data && !data.chooseManager;
-  const kpis = supplyMetrics(data, role, activeMenu.id);
+  const kpis = supplyMetrics(displayData, role, activeMenu.id);
   return (
     <div
       className={`role-operations supply-workspace ${collapsed ? "sidebar-collapsed" : ""}`}
@@ -381,59 +490,20 @@ export default function SupplyWorkspace({ role }) {
             </div>
           </div>
           <div className="sidebar__eyebrow">Approvisionnement</div>
-          <nav
-            className="sidebar__nav role-menu"
-            aria-label="Menu des approvisionnements"
-          >
-            <Link className="nav-item" to="/directeur" title="Tableau de bord">
-              <ArrowLeft size={19} />
-              <span>Tableau de bord</span>
-            </Link>
-            {menus.map((item) => {
-              const Icon =
-                item.id === "dashboard"
-                  ? LayoutDashboard
-                  : item.id === "stock"
-                    ? Boxes
-                    : item.id === "plan"
-                      ? PackagePlus
-                      : item.id === "preparation" || item.id === "livraisons"
-                        ? Truck
-                        : ClipboardList;
-              return (
-                <NavLink
-                  key={item.id}
-                  className={({ isActive }) =>
-                    `nav-item ${isActive ? "nav-item--active" : ""}`
-                  }
-                  to={`${basePath}${item.id ? "/" + item.id : ""}${am && managerId ? "?managerId=" + encodeURIComponent(managerId) : ""}`}
-                  end
-                  title={item.label}
-                >
-                  <Icon size={19} />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
+          <SupplyNavigation role={role} managerId={managerId} />
           <div className="sidebar__bottom">
-            <nav
-              className="supply-role-switch"
-              aria-label="Espaces approvisionnement"
-            >
-              <NavLink to="/area-manager/dashboard">Area manager</NavLink>
-              <NavLink to="/commercial/dashboard">Commercial</NavLink>
-              <NavLink to="/supply-chain/dashboard">Supply chain</NavLink>
-            </nav>
-            <div className="profile-card">
-              <div className="avatar">{am ? "AM" : supply ? "SC" : "CO"}</div>
-              <div>
-                <strong>
-                  {am ? "Area manager" : supply ? "Supply chain" : "Commercial"}
-                </strong>
-                <span>Approvisionnements</span>
-              </div>
-            </div>
+            <AccountMenu />
+            {user.role === "admin" && (
+              <nav
+                className="supply-role-switch"
+                aria-label="Espaces approvisionnement"
+              >
+                <NavLink to="/area-manager/dashboard">Area manager</NavLink>
+                <NavLink to="/commercial/dashboard">Commercial</NavLink>
+                <NavLink to="/supply-chain/dashboard">Supply chain</NavLink>
+                <NavLink to="/receptions">Réceptions</NavLink>
+              </nav>
+            )}
           </div>
         </aside>
         <main id="supply-content" className="main-content" tabIndex={-1}>
@@ -453,23 +523,42 @@ export default function SupplyWorkspace({ role }) {
                     ? "Demandes à approvisionner"
                     : "Besoins des Area managers"}
               </h1>
-              <p className="page-subtitle">
-                {am
-                  ? data?.manager?.name ||
-                    "Choisissez votre réseau pour commencer."
-                  : supply
-                    ? "Vérifiez le stock, ajustez les quantités, puis validez."
-                    : "Vérifiez les propositions, puis transmettez les besoins."}
-              </p>
+              {activeMenu.id !== "signature" && (
+                <p className="page-subtitle">
+                  {am
+                    ? direct
+                      ? "Suivez les expéditions et confirmez les quantités reçues."
+                      : data?.manager?.name ||
+                        "Choisissez votre réseau pour commencer."
+                    : supply
+                      ? "Vérifiez le stock, ajustez les quantités, puis validez."
+                      : "Vérifiez les propositions, puis transmettez les besoins."}
+                </p>
+              )}
             </div>
-            <div className="supply-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setRevision((r) => r + 1)}
-                disabled={saving}
-              >
-                <RefreshCw size={16} /> Actualiser
-              </button>
+            <div className="supply-actions" data-navbar-tools>
+              {!direct &&
+                activeMenu.id !== "signature" &&
+                !(am && activeMenu.id === "livraisons") && (
+                  <FilterToolbar
+                    searchValue={search}
+                    onSearch={setSearch}
+                    searchLabel="Rechercher une demande"
+                    searchPlaceholder="Kit, personne ou référence"
+                    defaultPeriod={
+                      am &&
+                      (["", "dashboard"].includes(activeMenu.id) ||
+                        (activeMenu.id === "besoins" &&
+                          activeTab === "propose"))
+                        ? "90 derniers jours"
+                        : undefined
+                    }
+                    filters={filters}
+                    open={filtersOpen}
+                    onToggle={() => setFiltersOpen((v) => !v)}
+                    onRefresh={() => setRevision((r) => r + 1)}
+                  />
+                )}
               {am && activeMenu.id === "besoins" && workspaceReady && (
                 <button
                   className="supply-primary"
@@ -481,46 +570,79 @@ export default function SupplyWorkspace({ role }) {
               )}
             </div>
           </header>
+          {!direct &&
+            activeMenu.id !== "signature" &&
+            !(am && activeMenu.id === "livraisons") && (
+              <OperationalFilters
+                open={filtersOpen}
+                onClose={() => setFiltersOpen(false)}
+                filters={filters}
+                onChange={setFilters}
+                onReset={() =>
+                  setFilters(
+                    Object.fromEntries(
+                      operationalFilterKeys.map((k) => [k, ""]),
+                    ),
+                  )
+                }
+                role={role}
+                data={data}
+                stock={
+                  am &&
+                  (["", "dashboard"].includes(activeMenu.id) ||
+                    (activeMenu.id === "besoins" && activeTab === "propose"))
+                }
+              />
+            )}
 
-          {am && data && (
-            <label className="supply-manager-selector">
-              Mon Area manager
-              <select
-                aria-label="Mon Area manager"
-                disabled={saving}
-                value={managerId}
-                onChange={(e) => {
-                  setSelected(null);
-                  setCreating(false);
-                  setOperation(null);
-                  setTabs(e.target.value ? { managerId: e.target.value } : {});
-                }}
-              >
-                <option value="">Choisir mon réseau</option>
-                {data.areaManagers?.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {workspaceReady && (
-            <div className="overview-kpis supply-kpis supply-kpis--four">
-              {kpis.map(([label, value], index) => (
-                <article
-                  key={label}
-                  className={`overview-metric ${index === 0 ? "overview-metric--primary" : ""}`}
+          {!direct &&
+            activeMenu.id !== "signature" &&
+            am &&
+            user.role === "admin" &&
+            data && (
+              <label className="supply-manager-selector">
+                Mon Area manager
+                <select
+                  aria-label="Mon Area manager"
+                  disabled={saving}
+                  value={managerId}
+                  onChange={(e) => {
+                    setSelected(null);
+                    setCreating(false);
+                    setOperation(null);
+                    setTabs(
+                      e.target.value ? { managerId: e.target.value } : {},
+                    );
+                  }}
                 >
-                  <div>
-                    <span>{label}</span>
-                    <Boxes size={19} />
-                  </div>
-                  <strong>{qty(value)}</strong>
-                </article>
-              ))}
-            </div>
-          )}
+                  <option value="">Choisir mon réseau</option>
+                  {data.areaManagers?.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          {workspaceReady &&
+            !direct &&
+            activeMenu.id !== "signature" &&
+            !(am && activeMenu.id === "livraisons") && (
+              <div className="overview-kpis supply-kpis supply-kpis--four">
+                {kpis.map(([label, value], index) => (
+                  <article
+                    key={label}
+                    className={`overview-metric ${index === 0 ? "overview-metric--primary" : ""}`}
+                  >
+                    <div>
+                      <span>{label}</span>
+                      <Boxes size={19} />
+                    </div>
+                    <strong>{qty(value)}</strong>
+                  </article>
+                ))}
+              </div>
+            )}
           {state.loading && (
             <p role="status">Chargement des demandes et du stock…</p>
           )}
@@ -539,48 +661,69 @@ export default function SupplyWorkspace({ role }) {
               {message}
             </p>
           )}
-          {workspaceReady &&
-            (activeMenu.id === "dashboard" ? (
+          {activeMenu.id === "signature" ? (
+            <SignatureEditor />
+          ) : (
+            workspaceReady &&
+            (direct ? (
+              <DirectSupply sender={supply} revision={revision} />
+            ) : am && activeMenu.id === "livraisons" ? (
+              <DirectSupply
+                revision={revision}
+                managerId={managerId}
+                legacyRequests={data.requests || []}
+                onLegacyReceive={(r) => requestAction("receive", r)}
+                onLegacyOpen={openRequest}
+                onReceived={() => setRevision((n) => n + 1)}
+              />
+            ) : activeMenu.id === "dashboard" ? (
               <SupplySummary
-                data={data}
+                data={displayData}
                 role={role}
                 basePath={basePath}
                 managerId={managerId}
                 onOpen={openRequest}
+                onDeclare={() => newRequest()}
               />
             ) : (
               <>
-                <div className="supply-search-toolbar">
-                  <input
-                    aria-label="Rechercher une demande"
-                    placeholder="Area manager, commercial, référence…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-                <div
-                  className="decision-tabs supply-tabs"
-                  role="tablist"
-                  aria-label="Onglets du module"
-                >
-                  {activeMenu.tabs.map(([id, label]) => (
-                    <button
-                      key={id}
-                      role="tab"
-                      aria-selected={activeTab === id}
-                      onClick={() =>
-                        setTabs(am ? { tab: id, managerId } : { tab: id })
+                {(supply && !previousPages[menu]) ||
+                (am && activeMenu.id === "besoins") ? (
+                  activeMenu.tabs.length > 0 && (
+                    <StatusTabs
+                      label="État des demandes"
+                      value={activeTab}
+                      options={activeMenu.tabs}
+                      onChange={(tab) =>
+                        setTabs(am ? { managerId, tab } : { tab })
                       }
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                    />
+                  )
+                ) : (
+                  <div
+                    className="decision-tabs supply-tabs"
+                    role="tablist"
+                    aria-label="Onglets du module"
+                  >
+                    {activeMenu.tabs.map(([id, label]) => (
+                      <button
+                        key={id}
+                        role="tab"
+                        aria-selected={activeTab === id}
+                        onClick={() =>
+                          setTabs(am ? { tab: id, managerId } : { tab: id })
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {am &&
                 activeMenu.id === "besoins" &&
                 activeTab === "propose" ? (
                   <AreaManagerNeeds
-                    data={data}
+                    data={displayData}
                     search={search}
                     saving={saving}
                     onPropose={newRequest}
@@ -588,7 +731,7 @@ export default function SupplyWorkspace({ role }) {
                 ) : (!am && activeMenu.id === "") ||
                   (am && activeMenu.id === "besoins") ? (
                   <SupplyRequestsTables
-                    data={data}
+                    data={displayData}
                     requests={filtered}
                     role={role}
                     onAction={requestAction}
@@ -599,15 +742,13 @@ export default function SupplyWorkspace({ role }) {
                   <AreaManagerModules
                     page={activeMenu.id}
                     tab={activeTab}
-                    data={data}
+                    data={displayData}
                     search={search}
                     loadKits={loadManagerKits}
                     saving={saving}
                     onPropose={newRequest}
                     productId={tabs.get("productId")}
-                    onViewKits={(productId) =>
-                      setTabs({ managerId, tab: "kits", productId })
-                    }
+                    onViewKits={(productId) => setKitsProduct(productId)}
                     onClearProduct={() => setTabs({ managerId, tab: "kits" })}
                   />
                 ) : (
@@ -616,7 +757,7 @@ export default function SupplyWorkspace({ role }) {
                     page={activeMenu.id}
                     tab={activeTab}
                     role={role}
-                    data={data}
+                    data={displayData}
                     requests={filtered}
                     saving={saving}
                     search={search}
@@ -636,7 +777,8 @@ export default function SupplyWorkspace({ role }) {
                   />
                 )}
               </>
-            ))}
+            ))
+          )}
         </main>
       </div>
       {operation &&
@@ -646,7 +788,6 @@ export default function SupplyWorkspace({ role }) {
             role={role}
             data={data}
             actor={actor}
-            onActor={setName}
             saving={saving}
             onClose={() => setOperation(null)}
             onSubmit={submit}
@@ -662,7 +803,6 @@ export default function SupplyWorkspace({ role }) {
           <RequestCancelForm
             request={operation.request}
             actor={actor}
-            onActor={setName}
             saving={saving}
             error={operation.error}
             onSubmit={submit}
@@ -685,15 +825,6 @@ export default function SupplyWorkspace({ role }) {
               });
             }}
           >
-            <label>
-              Votre nom
-              <input
-                required
-                maxLength={200}
-                value={actor}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
             <div className="supply-detail-actions">
               <button
                 className="supply-primary"
@@ -721,7 +852,6 @@ export default function SupplyWorkspace({ role }) {
               key={request.id + ":" + request.version}
               request={request}
               actor={actor}
-              onActor={setName}
               saving={saving}
               onSubmit={submit}
             />
@@ -730,7 +860,6 @@ export default function SupplyWorkspace({ role }) {
               request={request}
               data={data}
               actor={actor}
-              onActor={setName}
               warehouse={warehouse}
               onWarehouse={(value) => {
                 setWarehouse(value);
@@ -745,14 +874,6 @@ export default function SupplyWorkspace({ role }) {
             />
           ) : (
             <>
-              <label className="supply-dialog-author">
-                Votre nom
-                <input
-                  value={actor}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={200}
-                />
-              </label>
               <section className="supply-detail">
                 <>
                   <div className="supply-detail-title">
@@ -864,7 +985,7 @@ export default function SupplyWorkspace({ role }) {
                                       aria-label={`Quantité validée ${line.productName}`}
                                       type="number"
                                       min="0"
-                                      max={Math.min(line.requested, stock.free)}
+                                      max={stock.free}
                                       step="1"
                                       value={approved[line.productId] ?? 0}
                                       onChange={(e) =>
@@ -952,6 +1073,22 @@ export default function SupplyWorkspace({ role }) {
           )}
         </RequestDialog>
       )}
+      {kitsProduct !== null && data?.manager && (
+        <RequestDialog
+          title="Kits de mon réseau"
+          onClose={() => setKitsProduct(null)}
+        >
+          <AreaManagerModules
+            page=""
+            tab="kits"
+            data={data}
+            search={search}
+            loadKits={loadManagerKits}
+            productId={kitsProduct}
+            onClearProduct={() => setKitsProduct("")}
+          />
+        </RequestDialog>
+      )}
       {creating && draft && (
         <RequestDialog
           title={
@@ -978,36 +1115,29 @@ export default function SupplyWorkspace({ role }) {
                 {error}
               </p>
             )}
-            <label className="supply-dialog-author">
-              Votre nom
-              <input
-                required
-                value={actor}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={200}
-                placeholder="Votre nom"
-              />
-            </label>
+
             <div className="supply-form-grid">
-              <label>
-                Area manager
-                <select
-                  required
-                  value={draft.managerId}
-                  disabled={am}
-                  aria-label="Area manager"
-                  onChange={(e) =>
-                    setDraft({ ...draft, managerId: e.target.value })
-                  }
-                >
-                  <option value="">Choisir un Area manager</option>
-                  {data.catalogue.areaManagers.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} · {a.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {!am && (
+                <label>
+                  Area manager
+                  <select
+                    required
+                    value={draft.managerId}
+                    disabled={am}
+                    aria-label="Area manager"
+                    onChange={(e) =>
+                      setDraft({ ...draft, managerId: e.target.value })
+                    }
+                  >
+                    <option value="">Choisir un Area manager</option>
+                    {data.catalogue.areaManagers.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} · {a.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Date souhaitée
                 <input

@@ -5,10 +5,17 @@
   "type": "module",
   "scripts": {
     "start": "node server/production.mjs",
+    "users:bootstrap": "node server/bootstrap-admin.mjs",
     "selection:export": "node server/export-selection.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "test": "node --test --test-isolation=none tests/*.test.js",
+    "test:supply-postgres": "node tests/supply-postgres.mjs",
+    "test:supply-postgres:ui": "node tests/supply-postgres-ui.mjs",
+    "test:auth": "node tests/auth-integration.mjs",
+    "test:auth:ui": "node tests/auth-ui.mjs",
+    "test:direct-supply": "node tests/direct-supply-postgres.mjs",
+    "test:direct-supply:ui": "node tests/direct-supply-ui.mjs",
     "test:render": "node tests/render-smoke.mjs",
     "test:live": "node tests/live-ui.mjs",
     "preview": "vite preview --host 127.0.0.1"
@@ -16,7 +23,10 @@
   "dependencies": {
     "@vitejs/plugin-react": "latest",
     "apexcharts": "^8.7.0",
+    "google-auth-library": "^11.3.4",
+    "jspdf": "^4.2.1",
     "lucide-react": "latest",
+    "nodemailer": "^10.6.0",
     "pg": "^8.23.1",
     "react": "latest",
     "react-apexcharts": "^2.2.0",

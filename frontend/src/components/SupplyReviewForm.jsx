@@ -5,7 +5,6 @@ export default function SupplyReviewForm({
   request,
   data,
   actor,
-  onActor,
   warehouse,
   onWarehouse,
   approved,
@@ -54,16 +53,6 @@ export default function SupplyReviewForm({
     >
       <div className="supply-form-grid">
         <label>
-          Votre nom
-          <input
-            required
-            maxLength={200}
-            value={actor}
-            onChange={(e) => onActor(e.target.value)}
-            disabled={saving}
-          />
-        </label>
-        <label>
           Entrepôt source
           <select
             required
@@ -90,7 +79,7 @@ export default function SupplyReviewForm({
               aria-label={`Quantité validée ${line.productName}`}
               type="number"
               min="0"
-              max={Math.min(line.requested, line.available)}
+              max={line.available}
               step="1"
               value={approved[line.productId] ?? 0}
               onChange={(e) =>

@@ -9,7 +9,7 @@ export function requestActions(role, status) {
   if (role === "supply" && status === "SUBMITTED")
     actions.push(["review", "Traiter"]);
   if (role === "supply" && status === "APPROVED")
-    actions.push(["prepare", "Préparer"], ["cancel", "Annuler"]);
+    actions.push(["prepare", "Approvisionner"], ["cancel", "Annuler"]);
   if (role === "supply" && status === "PREPARED")
     actions.push(["dispatch", "Expédier"], ["cancel", "Annuler"]);
   if (role === "am" && status === "SHIPPED")

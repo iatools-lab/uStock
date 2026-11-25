@@ -1,3 +1,4 @@
+import { fixtureAuth } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createProductionServer } from "../server/production.mjs";
@@ -114,7 +115,7 @@ const database = {
   health: async () => {},
   close: async () => store.close(),
 };
-const app = createProductionServer({ database });
+const app = createProductionServer({ auth: fixtureAuth(), database });
 let browser;
 try {
   await new Promise((done) => app.server.listen(0, "127.0.0.1", done));
@@ -160,10 +161,9 @@ try {
   await page
     .getByRole("button", { name: "Nouvelle demande", exact: true })
     .click();
-  await page.getByLabel("Votre nom", { exact: true }).fill("AM test");
   assert.equal(
-    await page.getByLabel("Area manager", { exact: true }).isDisabled(),
-    true,
+    await page.getByLabel("Area manager", { exact: true }).count(),
+    0,
   );
   await page.getByLabel("Produit", { exact: true }).selectOption("P1");
   await page.getByLabel("Quantité", { exact: true }).fill("8");
@@ -222,7 +222,6 @@ try {
   await page
     .getByRole("button", { name: "V\u00e9rifier", exact: true })
     .click();
-  await page.getByLabel("Commercial", { exact: true }).fill("Commercial test");
   await page.getByLabel("Quantit\u00e9 transmise Kit Jua").fill("8");
   await page
     .getByRole("button", { name: "Transmettre \u00e0 la supply chain" })
@@ -256,7 +255,6 @@ try {
       .count(),
     0,
   );
-  await page.getByLabel("Votre nom").fill("Supply test");
   await page.getByLabel("Quantité validée Kit Jua").fill("6");
   assert.equal(await page.getByLabel("Commentaire de traitement").count(), 0);
   assert.equal(await page.getByLabel("Motif du refus").count(), 0);
@@ -289,7 +287,7 @@ try {
     .getByRole("button", { name: "D\u00e9tails", exact: true })
     .first()
     .click();
-  assert.equal(store.list()[0].reviewer, "Supply test");
+  assert.equal(store.list()[0].reviewer, "Utilisateur test");
   assert.equal(store.list()[0].reviewNote, "");
   assert.ok(
     (
@@ -321,7 +319,7 @@ try {
   await page
     .getByRole("combobox", { name: "Mon Area manager", exact: true })
     .selectOption("AM2");
-  await page.getByRole("tab", { name: "En cours", exact: true }).click();
+  await page.getByRole("tablist", { name: "État des demandes" }).getByRole("tab", { name: "En cours", exact: true }).click();
   await page
     .getByText("Aucune demande pour cette s\u00e9lection.", { exact: true })
     .waitFor();
@@ -409,7 +407,7 @@ try {
     .getByRole("button", { name: "Envoyer au commercial", exact: true })
     .click();
   await page.waitForURL("**/area-manager/besoins?managerId=AM1&tab=current");
-  await page.getByRole("tab", { name: "En cours", exact: true }).waitFor();
+  await page.getByRole("tablist", { name: "État des demandes" }).waitFor();
   assert.equal(store.list().filter((r) => r.status === "PROPOSED").length, 1);
   for (const [path, scope] of [
     ["/area-manager/dashboard?managerId=AM1", "am"],
@@ -424,7 +422,7 @@ try {
       .getByRole("heading", { name: "Mes raccourcis", exact: true })
       .waitFor();
     await page.locator(".overview-metric").first().waitFor();
-  assert.equal(await page.locator(".overview-metric").count(), 4);
+    assert.equal(await page.locator(".overview-metric").count(), 4);
     assert.equal(await page.getByRole("tablist").count(), 0);
     assert.equal(
       await page.evaluate(

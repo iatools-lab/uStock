@@ -1,3 +1,4 @@
+import {fixtureAuth} from "./auth-fixture.mjs";
 import assert from 'node:assert/strict';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { createLocalDatabase } from '../server/local-database.mjs';
 import { productionSelection } from '../server/production-selection.mjs';
 import { createProductionServer } from '../server/production.mjs';
 const store=productionSelection(':memory:'),database=createLocalDatabase({selectionStore:store});
-const app=createProductionServer({database}),folder=await mkdtemp(join(tmpdir(),'ustock-sales-'));let browser;
+const app=createProductionServer({auth:fixtureAuth(),database}),folder=await mkdtemp(join(tmpdir(),'ustock-sales-'));let browser;
 try{
  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
  const base=`http://127.0.0.1:${app.server.address().port}`,period='?startDate=2026-10-01&endDate=2026-10-31';

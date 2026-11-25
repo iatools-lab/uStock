@@ -7,6 +7,10 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
+    "operations:check": "node scripts/operations/manage.mjs check",
+    "operations:verify": "node scripts/operations/verify.mjs",
+    "operations:migrate": "node scripts/operations/manage.mjs migrate",
+    "operations:reset": "node scripts/operations/manage.mjs reset",
     "build": "nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

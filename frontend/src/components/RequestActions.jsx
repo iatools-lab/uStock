@@ -9,6 +9,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { requestActions } from "../domain/request-actions.js";
+import DeliveryNote from "./DeliveryNote.jsx";
 const icons = {
   edit: Pencil,
   cancel: Ban,
@@ -29,6 +30,7 @@ export default function RequestActions({
 }) {
   return (
     <div className="supply-inline-actions">
+      {["supply", "am"].includes(role) && <DeliveryNote request={request} />}
       {requestActions(role, request.status).map(([action, label]) => {
         const Icon = icons[action];
         return (

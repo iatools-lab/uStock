@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { operationalFilterKeys } from "../domain/operational-filters.js";
 import { BarChart } from "./ApexCharts.jsx";
 import { supplyStates } from "../domain/supply-navigation.js";
 
@@ -8,12 +9,14 @@ export default function SupplySummary({
   basePath,
   managerId,
   onOpen,
+  onDeclare,
 }) {
+  const [params] = useSearchParams();
   const requests = data.requests || [],
     am = role === "am",
     supply = role === "supply";
   const link = (page, tab) =>
-    `${basePath}${page ? "/" + page : ""}?${new URLSearchParams({ ...(am ? { managerId } : {}), ...(tab ? { tab } : {}) })}`;
+    `${basePath}${page ? "/" + page : ""}?${new URLSearchParams({ ...Object.fromEntries([...params].filter(([key]) => operationalFilterKeys.includes(key))), ...(am ? { managerId } : {}), ...(tab ? { tab } : {}) })}`;
   const actions = am
     ? [
         ["Déclarer un besoin", "besoins", "propose"],
@@ -23,12 +26,12 @@ export default function SupplySummary({
     : supply
       ? [
           ["Traiter les demandes", "", "pending"],
-          ["Préparer les kits", "preparation", "prepare"],
-          ["Expédier les kits prêts", "preparation", "ready"],
+          ["Approvisionner", "approvisionnement", ""],
+          ["Consulter le stock disponible", "stock", ""],
         ]
       : [
           ["Vérifier les propositions", "", "verify"],
-          ["Consulter le stock des AM", "stock", "managers"],
+          ["Consulter le stock national", "stock", ""],
           ["Suivre les livraisons", "livraisons", "confirm"],
         ];
   const statuses = am
@@ -63,7 +66,19 @@ export default function SupplySummary({
         <h2>Mes raccourcis</h2>
         <div className="supply-summary-shortcuts">
           {actions.map(([label, page, tab]) => (
-            <Link key={label} className="secondary-button" to={link(page, tab)}>
+            <Link
+              key={label}
+              className="secondary-button"
+              to={link(page, tab)}
+              onClick={
+                am && label === "Déclarer un besoin" && onDeclare
+                  ? (e) => {
+                      e.preventDefault();
+                      onDeclare();
+                    }
+                  : undefined
+              }
+            >
               {label}
             </Link>
           ))}

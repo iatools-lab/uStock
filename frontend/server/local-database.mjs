@@ -17,8 +17,13 @@ import { createSnapshotCache, snapshotKey } from "./snapshot-cache.mjs";
 import { reportDatabaseFailure } from "./database-diagnostics.mjs";
 import { querySalesExport } from "./queries/sales-export.mjs";
 import { createReadQueryCache } from "./read-query-cache.mjs";
-import { openSupplyStore, SupplyError } from "./supply-store.mjs";
+import { SupplyError } from "./supply-store.mjs";
+import { openPostgresSupplyStore } from "./supply-postgres.mjs";
+import { createAuthService } from "./auth.mjs";
+import { querySupplyRecipients } from "./queries/direct-supply.mjs";
+import { registerDirectSupplyRoutes } from "./direct-supply-routes.mjs";
 import { registerSupplyRoutes } from "./supply-routes.mjs";
+import { shopSupplyEstimates } from "./queries/supply-catalogue.mjs";
 import { assertSupplyAction } from "./supply-access.mjs";
 import {
   querySupplyProducts,
@@ -234,7 +239,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     }
   }
   let requests = supplyStore;
-  const requestStore = () => (requests ||= openSupplyStore());
+  const requestStore = () => (requests ||= openPostgresSupplyStore());
   async function supplyCatalogue(fresh = false) {
     const params = new URLSearchParams({
       role: "dg",
@@ -260,6 +265,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     return catalogue;
   }
   async function supplyWorkspace() {
+    if (requestStore().directList) await syncDirect();
     const catalogue = await supplyCatalogue();
     const forecast = await snapshot(
       new URLSearchParams({
@@ -278,11 +284,9 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       catalogue,
       supplyEstimates(forecast.analysis, catalogue.areaManagers),
     );
-    const shipped = requestStore()
-      .list()
-      .filter((r) =>
-        ["SHIPPED", "RECEIVED", "DISPUTED", "RESOLVED"].includes(r.status),
-      );
+    const shipped = (await requestStore().list()).filter((r) =>
+      ["SHIPPED", "RECEIVED", "DISPUTED", "RESOLVED"].includes(r.status),
+    );
     if (shipped.length) {
       const candidates = await querySupplyKits(
         pool,
@@ -290,22 +294,23 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
         [...new Set(shipped.map((r) => r.warehouseId))],
         [...new Set(shipped.flatMap((r) => r.lines.map((l) => l.productId)))],
       );
-      requestStore().reconcileSource(
+      await requestStore().reconcileSource(
         candidates,
         shipped.map((r) => r.id),
       );
     }
     return {
       catalogue,
-      reservations: requestStore().reservations(),
-      requests: requestStore().list(),
-      inbounds: requestStore().inbounds(),
+      reservations: await requestStore().reservations(),
+      requests: await requestStore().list(),
+      inbounds: await requestStore().inbounds(),
+      shipments: requestStore().directList
+        ? await requestStore().directList()
+        : [],
     };
   }
   async function supplyKitOptions(id) {
-    const r = requestStore()
-      .list()
-      .find((r) => r.id === id);
+    const r = (await requestStore().list()).find((r) => r.id === id);
     if (!r) throw new SupplyError("Demande introuvable.", 404);
     const candidates = await querySupplyKits(
       pool,
@@ -313,7 +318,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       [r.warehouseId],
       r.lines.map((l) => l.productId),
     );
-    const allocated = requestStore().allocatedSerials();
+    const allocated = await requestStore().allocatedSerials();
     return {
       kits: candidates.filter(
         (k) =>
@@ -323,21 +328,40 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       ),
     };
   }
-  async function areaManagerWorkspace(managerId, { kits = false } = {}) {
+  async function areaManagerWorkspace(
+    managerId,
+    { kits = false, filters = {} } = {},
+  ) {
+    for (const key of ["startDate", "endDate"])
+      if (
+        filters[key] &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(filters[key]) ||
+          !Number.isFinite(Date.parse(filters[key])) ||
+          new Date(filters[key]).toISOString().slice(0, 10) !== filters[key])
+      )
+        throw new SupplyError("Période invalide.", 400);
+    if (
+      filters.startDate &&
+      filters.endDate &&
+      filters.startDate > filters.endDate
+    )
+      throw new SupplyError("La fin de période doit suivre le début.", 400);
     const catalogue = await supplyCatalogue();
     if (!managerId)
       return { areaManagers: catalogue.areaManagers, chooseManager: true };
     const manager = catalogue.areaManagers.find((m) => m.id === managerId);
     if (!manager) throw new SupplyError("Area manager inconnu.", 404);
-    const end = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Africa/Douala",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-    const start = new Date(Date.parse(end) - 89 * 86400000)
-      .toISOString()
-      .slice(0, 10);
+    const end =
+      filters.endDate ||
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Douala",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+    const start =
+      filters.startDate ||
+      new Date(Date.parse(end) - 89 * 86400000).toISOString().slice(0, 10);
     const params = new URLSearchParams({
       role: "dg",
       view: "analytics",
@@ -346,6 +370,8 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       startDate: start,
       endDate: end,
     });
+    for (const key of ["startDate", "endDate", "product", "shopId", "holderId"])
+      if (filters[key]) params.set(key, filters[key]);
     if (kits) {
       params.set("exportDetails", "true");
       params.set("status", "INSTOCK");
@@ -361,17 +387,37 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       throw new SupplyError("Le périmètre a changé. Actualisez.", 409);
     return {
       manager,
+      stockSnapshot: scoped,
+      stockFilters: Object.fromEntries(
+        [...params].filter(([key]) =>
+          [
+            "amId",
+            "product",
+            "shopId",
+            "holderId",
+            "startDate",
+            "endDate",
+          ].includes(key),
+        ),
+      ),
       areaManagers: catalogue.areaManagers,
+      shipments: requestStore().directList
+        ? await requestStore().directList({ type: "am", id: managerId })
+        : [],
       catalogue: {
         products: catalogue.products,
         areaManagers: [manager],
         warehouses: [],
         stock: [],
         ...supplyEstimates(scoped.analysis, [manager]),
+        shopEstimates: shopSupplyEstimates(
+          scoped.analysis,
+          scoped.options.shops || [],
+        ),
       },
-      requests: requestStore()
-        .list()
-        .filter((r) => r.managerId === managerId),
+      requests: (await requestStore().list()).filter(
+        (r) => r.managerId === managerId,
+      ),
       reservations: [],
       inbounds: [],
       metrics: scoped.metrics,
@@ -381,7 +427,8 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     };
   }
   async function supplyAction(body, role, managerId) {
-    assertSupplyAction(requestStore(), body, role, managerId);
+    const existingRequests = await requestStore().list();
+    assertSupplyAction({ list: () => existingRequests }, body, role, managerId);
     if (role === "am") {
       const catalogue = await supplyCatalogue();
       if (!catalogue.areaManagers.some((m) => m.id === managerId))
@@ -412,6 +459,71 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       body.action === "approve" ? await supplyCatalogue(true) : {},
     );
   }
+  async function recipientChoices() {
+    return { areaManagers: await querySupplyRecipients(pool) };
+  }
+  async function syncDirect() {
+    const shipments = await requestStore().directList();
+    if (!shipments.length) return;
+    const candidates = await querySupplyKits(
+      pool,
+      selection.read(),
+      [...new Set(shipments.map((s) => s.warehouseId))],
+      [...new Set(shipments.flatMap((s) => s.lines.map((l) => l.productId)))],
+    );
+    await requestStore().directReconcile(
+      candidates,
+      shipments.map((s) => s.id),
+    );
+  }
+  async function directWorkspace({ sender, scope, admin }) {
+    if (sender) {
+      await syncDirect();
+      const catalogue = await supplyCatalogue();
+      return {
+        catalogue: {
+          ...catalogue,
+          recipients: await querySupplyRecipients(pool),
+        },
+        shipments: await requestStore().directList(),
+        requests: (await requestStore().list()).filter(
+          (r) => r.status === "APPROVED",
+        ),
+        reservations: await requestStore().reservations(),
+      };
+    }
+    const recipients = admin ? await querySupplyRecipients(pool) : [];
+    if (
+      admin &&
+      scope.id &&
+      !recipients.some((r) => r.id === scope.id && r.type === scope.type)
+    )
+      throw new SupplyError("Destinataire inconnu.", 400);
+    return {
+      recipients,
+      shipments: scope.id ? await requestStore().directList(scope) : [],
+    };
+  }
+  async function directAction(body, { sender, scope }) {
+    if (sender) {
+      await syncDirect();
+      const catalogue = {
+        ...(await supplyCatalogue(true)),
+        recipients: await querySupplyRecipients(pool),
+      };
+      const productIds = Array.isArray(body.lines)
+        ? body.lines.map((l) => l.productId)
+        : [];
+      const candidates = await querySupplyKits(
+        pool,
+        selection.read(),
+        [body.warehouseId],
+        productIds,
+      );
+      return requestStore().directSend(body, catalogue, candidates);
+    }
+    return requestStore().directReceive(body, scope);
+  }
   let closing;
   return {
     snapshot,
@@ -420,6 +532,9 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     exportSales,
     supplyWorkspace,
     supplyAction,
+    recipientChoices,
+    directWorkspace,
+    directAction,
     supplyKitOptions,
     areaManagerWorkspace,
     health: async () => {
@@ -431,12 +546,13 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
         contexts.clear();
         queries.clear();
         await pool.end();
-        requests?.close();
+        await requests?.close();
         selection.close();
       })()),
   };
 }
 export function registerDatabaseRoutes(server, database) {
+  registerDirectSupplyRoutes(server, database);
   registerSupplyRoutes(server, database);
   server.middlewares.use("/api/sales-export", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -565,15 +681,29 @@ export function registerDatabaseRoutes(server, database) {
 }
 export function localDatabasePlugin() {
   let database;
+  const auth = createAuthService();
   function configure(server) {
     database ||= createLocalDatabase();
+    server.middlewares.use(async (req, res, next) => {
+      req.userManagerChoices = () =>
+        database.recipientChoices
+          ? database.recipientChoices()
+          : database.areaManagerWorkspace();
+      if (!(await auth.handle(req, res))) next();
+    });
     registerDatabaseRoutes(server, database);
-    server.httpServer?.once("close", () => database.close());
+    server.httpServer?.once("close", async () => {
+      await database.close();
+      await auth.close();
+    });
   }
   return {
     name: "ukit-local-database",
     configureServer: configure,
     configurePreviewServer: configure,
-    closeBundle: () => database?.close(),
+    closeBundle: async () => {
+      await database?.close();
+      await auth.close();
+    },
   };
 }

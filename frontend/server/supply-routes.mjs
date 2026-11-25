@@ -1,8 +1,8 @@
 import { SupplyError } from "./supply-store.mjs";
 import { supplyPermissions, visibleRequests } from "./supply-access.mjs";
 
-// Le prototype sans comptes n'est accessible que depuis la machine locale.
-// En production, aucune lecture ou ecriture des demandes n'est exposee.
+// Garde historique conservée pour les tests de l’ancien prototype.
+// Les routes actives utilisent désormais les comptes et sessions authentifiés.
 export function assertLocalSupplyPrototype(req, environment = process.env) {
   if (environment.NODE_ENV === "production")
     throw new SupplyError(
@@ -28,23 +28,36 @@ export function registerSupplyRoutes(server, database) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     try {
-      assertLocalSupplyPrototype(req);
+      if (!req.auth)
+        throw new SupplyError("Connectez-vous pour continuer.", 401);
       const params = new URL(req.url, "http://localhost").searchParams;
-      const role = params.get("role");
+      const role =
+        req.auth.user.role === "admin"
+          ? params.get("role")
+          : req.auth.user.role;
       if (!["am", "commercial", "supply"].includes(role))
         throw new SupplyError("Rôle invalide.", 403);
-      const managerId = params.get("managerId");
+      const managerId =
+        req.auth.user.role === "am"
+          ? req.auth.user.managerId
+          : params.get("managerId");
       if (req.method === "GET") {
         if (role === "am") {
           if (params.has("kitsFor"))
             throw new SupplyError("Action non autoris\u00e9e.", 403);
-          res.end(
-            JSON.stringify(
-              await database.areaManagerWorkspace(managerId, {
-                kits: params.get("kits") === "true",
-              }),
+          const workspace = await database.areaManagerWorkspace(managerId, {
+            kits: params.get("kits") === "true",
+            filters: Object.fromEntries(
+              ["startDate", "endDate", "product", "shopId", "holderId"].map(
+                (key) => [key, params.get(key) || ""],
+              ),
             ),
-          );
+          });
+          if (req.auth.user.role === "am" && workspace.areaManagers)
+            workspace.areaManagers = workspace.areaManagers.filter(
+              (m) => m.id === managerId,
+            );
+          res.end(JSON.stringify(workspace));
           return;
         }
         if (params.has("kitsFor")) {
@@ -88,6 +101,16 @@ export function registerSupplyRoutes(server, database) {
       }
       if (!body || typeof body !== "object" || Array.isArray(body))
         throw new SupplyError("Demande invalide.");
+      body.actor = req.auth.user.name;
+      body.signatureImage = req.signatureImage || null;
+      if (
+        req.auth.user.role === "am" &&
+        ["create", "update"].includes(body.action)
+      ) {
+        if (body.managerId && body.managerId !== managerId)
+          throw new SupplyError("Ce réseau ne vous appartient pas.", 403);
+        body.managerId = managerId;
+      }
       if (!supplyPermissions[body.action]?.includes(role))
         throw new SupplyError(
           "Action non autoris\u00e9e pour ce r\u00f4le.",

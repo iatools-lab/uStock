@@ -50,6 +50,7 @@ export function buildAnalysis(rows, window) {
       row.region,
       row.zone,
       row.amId,
+      row.shopId,
       row.holderId,
     ]);
     if (!buckets.has(key))
@@ -164,6 +165,7 @@ export async function queryAnalysis(
       region: row.region || null,
       zone: row.zone || null,
       amId: row.amId || null,
+      shopId: row.shopId || null,
       ...(includeActors
         ? {
             holderId: row.holder_id || null,
