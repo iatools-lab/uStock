@@ -115,10 +115,26 @@ fi
 systemctl enable --now postgresql
 target_port="$("${COMPOSE[@]}" run --rm -T --no-deps --entrypoint node dashboard server/prepare-local.mjs --port)"
 [[ "$target_port" =~ ^[0-9]{1,5}$ ]] || die 'Port PostgreSQL local invalide.'
+clusters="$(pg_lsclusters --no-header)"
+if [[ -z "$clusters" ]]; then
+  pg_version="$(find /usr/lib/postgresql -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n 1)"
+  [[ "$pg_version" =~ ^[0-9]+$ ]] || die 'Aucune version serveur PostgreSQL installee. Installer le paquet postgresql.'
+  log "Creation du premier cluster PostgreSQL sur le port $target_port."
+  pg_createcluster "$pg_version" main --port "$target_port" --start
+  clusters="$(pg_lsclusters --no-header)"
+fi
+cluster_found=0
 # Ne demarrer que le cluster configure pour ukit.
 while read -r version cluster port status owner directory logfile; do
-  if [[ "$port" == "$target_port" && "$status" == down* ]]; then pg_ctlcluster "$version" "$cluster" start; fi
-done < <(pg_lsclusters --no-header)
+  if [[ "$port" == "$target_port" ]]; then
+    cluster_found=1
+    if [[ "$status" == down* ]]; then pg_ctlcluster "$version" "$cluster" start; fi
+  fi
+done <<< "$clusters"
+if (( ! cluster_found )); then
+  pg_lsclusters
+  die "Aucun cluster sur TARGET_DB_PORT=$target_port. Corriger ce port dans backend/.env selon la liste ci-dessus."
+fi
 "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint node dashboard server/prepare-local.mjs --config |
   python3 "$PROJECT_DIR/backend/scripts/operations/provision_local.py"
 "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint node dashboard server/prepare-local.mjs

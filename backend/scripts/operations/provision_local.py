@@ -29,10 +29,29 @@ def provision(config, execute):
         execute('postgres', port, 'CREATE DATABASE "ukit" OWNER ' + identifier(role))
 
 
+def failure_hint(stderr, port):
+    text = stderr.lower()
+    if 'no such file or directory' in text:
+        return f'Socket PostgreSQL absent pour le port {port}. Verifier pg_lsclusters et unix_socket_directories.'
+    if 'connection refused' in text:
+        return f'PostgreSQL refuse la connexion sur le port {port}. Verifier le cluster et ses journaux.'
+    if 'peer authentication failed' in text:
+        return 'Authentification locale peer refusee pour postgres. Verifier les regles local de pg_hba.conf.'
+    if 'password authentication failed' in text or 'no password supplied' in text:
+        return 'Le compte systeme postgres ne peut pas ouvrir la session locale sans mot de passe. Verifier pg_hba.conf ; ne pas activer trust.'
+    if 'permission denied' in text or 'must be superuser' in text:
+        return 'Droits insuffisants pour le compte PostgreSQL de provisionnement postgres.'
+    if 'database "postgres" does not exist' in text:
+        return 'La base de maintenance postgres est absente du cluster configure.'
+    if 'role "postgres" does not exist' in text:
+        return 'Le role PostgreSQL postgres est absent du cluster configure.'
+    return f'Echec SQL de provisionnement sur le port {port}. Consulter les journaux PostgreSQL localement. Aucun SQL ni secret affiche.'
+
+
 def execute(database, port, sql):
-    result = subprocess.run(['runuser', '-u', 'postgres', '--', 'psql', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-h', '/var/run/postgresql', '-p', str(port), '-d', database], input=sql, text=True, capture_output=True, check=False)
+    result = subprocess.run(['runuser', '-u', 'postgres', '--', 'env', 'LC_ALL=C', 'PGCONNECT_TIMEOUT=10', 'psql', '-X', '-w', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-h', '/var/run/postgresql', '-p', str(port), '-d', database], input=sql, text=True, capture_output=True, check=False, cwd='/tmp')
     if result.returncode:
-        raise RuntimeError('Provisionnement local refuse : verifier le service PostgreSQL, son port et le compte systeme postgres. Aucun secret affiche.')
+        raise RuntimeError(failure_hint(result.stderr, port))
     return result.stdout
 
 
