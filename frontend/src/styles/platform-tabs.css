@@ -1,0 +1,31 @@
+/* Shared navigation tabs: underline treatment matching the supplied reference. */
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs),
+:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs){display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;background:#f4f5f6;border:0;border-radius:0;padding:0 12px;margin:0 0 16px;max-width:100%;min-width:0}
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button,
+:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button{flex:0 0 auto;width:auto;min-width:0;min-height:42px;padding:10px 8px 9px;background:transparent;border:0;border-bottom:2px solid #30343b;border-radius:0;color:#17202d;font-size:12px;font-weight:600;line-height:1.4;box-shadow:none;white-space:nowrap;margin:0}
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button:is([aria-selected="true"],[aria-pressed="true"]),
+:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button:is([aria-selected="true"],[aria-pressed="true"]){background:transparent;color:#00a2ac;border:0;border-bottom:5px solid #347fb7;padding-bottom:6px;box-shadow:none}
+:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button:focus-visible{outline:2px solid #347fb7;outline-offset:3px}
+.module-tabs-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;margin-bottom:16px}
+.module-tabs-actions>:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs,.workspace-page-actions){margin:0!important}
+.module-tabs-actions>.workspace-page-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:600px){.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs),:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs){gap:6px 14px;padding:0 6px}.module-tabs-actions{align-items:flex-start}}
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs),
+:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs){gap:4px 18px;background:transparent;border-bottom:1px solid #e3e8f0;padding:0 2px}
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button,
+:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button{min-height:40px;padding:10px 8px 8px;border-bottom:3px solid transparent;color:#68758c;font-family:inherit;font-size:12px;font-weight:500;transition:color .15s,background-color .15s}
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button:is([aria-selected="true"],[aria-pressed="true"]),
+:is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button:is([aria-selected="true"],[aria-pressed="true"]){color:#001a70;background:transparent;border-bottom:3px solid #fe5716;padding-bottom:8px;font-weight:650}
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button:hover{color:#001a70;background:#f0f3fa}
+.role-operations :is(.status-tabs,.decision-tabs,.supply-tabs,.level-tabs)>button:focus-visible{outline-color:#001a70;outline-offset:2px}
+.role-operations .brand.brand--logo{display:flex;align-items:center;justify-content:center;background:#fff;padding:10px 12px;border-radius:9px;width:100%;max-width:180px;box-sizing:border-box}
+.role-operations .sidebar-logo{display:block;width:100%;height:auto;max-height:62px;object-fit:contain}
+.role-operations.sidebar-collapsed .brand.brand--logo{padding:5px;border-radius:5px;max-width:52px}
+.role-operations .sidebar-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;margin:0 0 20px;padding:0}
+.role-operations .sidebar-heading .sidebar__brand{padding:0;margin:0;min-width:0}
+.role-operations .sidebar-wordmark{display:block;color:#fff;font-family:inherit;font-size:24px;font-weight:700;line-height:1.2;letter-spacing:-.5px}
+.role-operations .sidebar-heading .sidebar-toggle{position:static;flex-shrink:0;margin:0;align-self:center}
+.role-operations.sidebar-collapsed .sidebar-heading{justify-content:center;gap:0}
+.role-operations.sidebar-collapsed .sidebar-heading .sidebar__brand{display:none}
+@media(max-width:760px){.role-operations .sidebar-heading{display:none}}
+.tabs-help-actions{display:flex;align-items:center;gap:8px}.module-tabs-actions>.decision-tabs{flex:1}.module-tabs-actions .chart-info{flex-shrink:0}

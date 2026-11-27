@@ -1,7 +1,6 @@
-import { Link, NavLink, useSearchParams } from "react-router-dom";
+import { NavLink, useSearchParams } from "react-router-dom";
 import { operationalFilterKeys } from "../domain/operational-filters.js";
 import {
-  ArrowLeft,
   LayoutDashboard,
   Boxes,
   ClipboardList,
@@ -9,12 +8,12 @@ import {
   PenLine,
   Send,
   PackagePlus,
+  Target,
+  MapPinned,ChartNoAxesCombined,ChartColumnIncreasing,PackageSearch,
 } from "lucide-react";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { supplyMenus } from "../domain/supply-navigation.js";
+import { supplyMenus,supplyMenuPath } from "../domain/supply-navigation.js";
 
 export default function SupplyNavigation({ role, managerId = "" }) {
-  const { user } = useAuth();
   const [params] = useSearchParams();
   const base = {
     am: "/area-manager",
@@ -26,15 +25,9 @@ export default function SupplyNavigation({ role, managerId = "" }) {
       className="sidebar__nav role-menu"
       aria-label="Menu des approvisionnements"
     >
-      {user.role === "admin" && (
-        <Link className="nav-item" to="/directeur" title="Tableau de bord">
-          <ArrowLeft size={19} />
-          <span>Tableau de bord</span>
-        </Link>
-      )}
       {supplyMenus[role].map((item) => {
         const query = new URLSearchParams(
-          [...params].filter(([key]) => operationalFilterKeys.includes(key)),
+          item.id==='objectifs'?[]:[...params].filter(([key]) => operationalFilterKeys.includes(key)),
         );
         if (role === "am" && managerId) query.set("managerId", managerId);
         if (item.id === "stock" && query.get("warehouseId")) {
@@ -42,7 +35,7 @@ export default function SupplyNavigation({ role, managerId = "" }) {
           query.delete("warehouseId");
         }
         const Icon =
-          item.id === "dashboard"
+          item.id==='carte'?MapPinned:item.id==='performance'?ChartColumnIncreasing:item.id==='previsions'?PackageSearch:item.id==='analytique'?ChartNoAxesCombined:item.id === "objectifs" ? Target : item.id === "dashboard"
             ? LayoutDashboard
             : item.id === "signature"
               ? PenLine
@@ -61,7 +54,7 @@ export default function SupplyNavigation({ role, managerId = "" }) {
             className={({ isActive }) =>
               `nav-item ${isActive ? "nav-item--active" : ""}`
             }
-            to={`${base}${item.id ? "/" + item.id : ""}${query.size ? "?" + query : ""}`}
+            to={`${base}/${supplyMenuPath(role,item.id)}${query.size ? "?" + query : ""}`}
             end
             title={item.label}
           >

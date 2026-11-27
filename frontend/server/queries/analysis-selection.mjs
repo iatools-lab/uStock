@@ -17,7 +17,7 @@ export async function countSelectionKeys(client, kind, keys) {
   return result.rows[0].n;
 }
 
-export async function querySelection(c, params, selection) {
+export async function querySelection(c, params, selection, profiles=[]) {
   const page = Number(params.get("page") || 1);
   if (!Number.isSafeInteger(page) || page < 1 || page > 100000)
     throw new Error("INVALID_PAGE");
@@ -89,7 +89,7 @@ export async function querySelection(c, params, selection) {
         "SELECT (now() AT TIME ZONE 'Africa/Douala')::date::text AS today",
       )
     ).rows[0].today;
-    const { byId } = await loadStockContext(c, today);
+    const { byId } = await loadStockContext(c, today,profiles);
     return {
       revision: selection.revision,
       total,

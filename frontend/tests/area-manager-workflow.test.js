@@ -279,7 +279,7 @@ test("les propositions non transmises et les autres réseaux ne sont jamais expo
     );
     assert.deepEqual(
       supplyMenus.am.map((m) => m.id),
-      ["dashboard", "", "besoins", "livraisons", "signature"],
+      ["dashboard", "objectifs", "", "besoins", "livraisons", "signature"],
     );
   } finally {
     store.close();

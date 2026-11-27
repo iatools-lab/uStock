@@ -1,10 +1,12 @@
+import KpiMixCard from '../components/KpiMixCard.jsx';
+import {Boxes} from "lucide-react";
 import ExcelTable from "../components/ExcelTable.jsx";
 import KpiScope from "../components/KpiScope.jsx";
 import SalesDownload from "../components/SalesDownload.jsx";
 import KpiDownload from "../components/KpiDownload.jsx";
 import { stockScope } from "../domain/stock-scope.js";
 import { BarChart } from "../components/ApexCharts.jsx";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import ProductMixDialog from "../components/ProductMixDialog.jsx";
 import { ChartInfo } from "../components/ChartFrame.jsx";
 import { MapPin, ChevronRight, Plus, Minus, LocateFixed } from "lucide-react";
@@ -95,15 +97,15 @@ export function LiveNationalStock({
   const [search, setSearch] = useState(""),
     [focus, setFocus] = useState(null),
     [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [searchValue, filters.search, level]);
-  const rows = territoryGroups(data.territories?.rows),
+  useEffect(() => setPage(1), [searchValue, search, level]);
+  const rows = useMemo(()=>territoryGroups(data.territories?.rows),[data.territories?.rows]),
     label = NATIONAL_LEVELS.find(([key]) => key === level)?.[1] || "Zone";
   const selected = focus ? rows.find((row) => row.key === focus) : null;
   const visible = rows.filter((row) =>
     row.label
       .toLocaleLowerCase("fr")
       .includes(
-        (searchValue || filters.search || search)
+        (searchValue || search)
           .trim()
           .toLocaleLowerCase("fr"),
       ),
@@ -128,75 +130,20 @@ export function LiveNationalStock({
       {!compact && (
         <>
           <KpiScope filters={filters} options={data.options} />
-          <div className="national-summary">
-            <div>
-              <p className="eyebrow">
-                {stockScope(filters, data.options).title}
-                <KpiDownload
-                  data={data}
-                  filters={filters}
-                  count={data.metrics.total.value}
-                  title="Parc analysé"
-                />
-              </p>
-              <strong>
-                {quantity(data.metrics.total.value)} <span>équipements</span>
-              </strong>
-            </div>
-            <div>
-              <span>
-                Kits disponibles
-                <KpiDownload
-                  data={data}
-                  filters={filters}
-                  metric="instock"
-                  count={data.metrics.instock.value}
-                  title="Kits disponibles"
-                />
-              </span>
-              <strong>{quantity(data.metrics.instock.value)}</strong>
-            </div>
-            <div>
-              <span>
-                Déployés / vendus
-                <SalesDownload
-                  view="stock"
-                  data={data}
-                  filters={filters}
-                  expectedCount={data.metrics.deployed.value}
-                />
-              </span>
-              <strong>{quantity(data.metrics.deployed.value)}</strong>
-            </div>
-            <div>
-              <span>
-                Défectueux
-                <KpiDownload
-                  data={data}
-                  filters={filters}
-                  metric="defective"
-                  count={data.metrics.defective.value}
-                  title="Défectueux"
-                />
-              </span>
-              <strong>{quantity(data.metrics.defective.value)}</strong>
-            </div>
+          <div className="national-summary overview-kpis supply-kpis supply-kpis--four">
+            {[
+              ['total',stockScope(filters,data.options).title,data.metrics.total.value],
+              ['instock','Kits disponibles',data.metrics.instock.value],
+              ['deployed','Déployés / vendus',data.metrics.deployed.value],
+              ['defective','Défectueux',data.metrics.defective.value],
+            ].map(([metric,label,value])=><KpiMixCard className="overview-metric" key={metric} products={data.products} metric={metric} title={label}>
+              <div><span>{label}</span><Boxes size={19}/></div>
+              <strong>{quantity(value)}</strong>
+              {metric==='deployed'?<SalesDownload view="stock" data={data} filters={filters} expectedCount={value}/>:<KpiDownload data={data} filters={filters} metric={metric} count={value} title={label}/>}
+            </KpiMixCard>)}
           </div>
           <nav className="stock-breadcrumbs" aria-label="Chemin du stock">
-            <button
-              onClick={() => {
-                onFilter(
-                  Object.fromEntries([
-                    ...LIVE_LEVELS.map(([key]) => [key, ""]),
-                    ["holderKind", ""],
-                  ]),
-                );
-                onLevel("zone");
-                setFocus(null);
-              }}
-            >
-              Stock national
-            </button>
+
             {LIVE_LEVELS.filter(([key]) => filters[key]).map(([key, title]) => (
               <span key={key}>
                 <ChevronRight size={13} />
@@ -218,6 +165,7 @@ export function LiveNationalStock({
         </>
       )}
       <section className="panel distribution-panel">
+        {level==='holderId'&&<p className="decision-note">Les volumes d’un DILE incluent ses agents supervisés. Le filtre Détenteur inclut aussi le réseau de l’AM ou du MBA sélectionné. Chaque kit reste compté une seule fois ; le détenteur physique est conservé dans les exports.</p>}
         {!compact && (
           <div className="distribution-heading">
             <div>
@@ -453,10 +401,10 @@ export function LiveStockMap({ data, filters, onFilter }) {
       <section className="panel map-panel">
         <div className="commercial-heading">
           <div>
-            <h2>Le stock sur la carte du Cameroun</h2>
+            <h2>Répartition géographique du stock</h2>
             <ChartInfo
               align="left"
-              title="Le stock sur la carte du Cameroun"
+              title="Répartition géographique du stock"
               explanation="Chaque forme représente une région. Plus sa couleur est foncée, plus elle contient de kits de la sélection. Le nombre indique le total, pas une position GPS. Touchez une région ou un nombre pour voir ses produits. Les kits sans région restent comptés séparément."
             />
             <p className="commercial-caption">
@@ -666,7 +614,7 @@ export function LivePerformance({ data, days }) {
         de la période.
       </p>
       <BarChart
-        title="Quelles zones vendent le plus ?"
+        title="Ventes par zone"
         rows={rows.map((r) => ({
           key: r.key,
           label: r.label,

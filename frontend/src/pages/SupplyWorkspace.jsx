@@ -1,9 +1,15 @@
+import KpiMixCard from '../components/KpiMixCard.jsx';
+import {operationalKpiMix} from '../domain/operational-kpi-mix.js';
+import KpiSummaryDownload from '../components/KpiSummaryDownload.jsx';
 import DirectSupply from "../components/DirectSupply.jsx";
 import StatusTabs from "../components/StatusTabs.jsx";
 import SignatureEditor from "../components/SignatureEditor.jsx";
+import SalesObjectives from "./SalesObjectives.jsx";
+import { NavbarToolsMount } from "../components/NavbarSlot.jsx";
 import OperationalFilters from "../components/OperationalFilters.jsx";
 import { FilterToolbar } from "../components/WorkspaceFilters.jsx";
 import {
+  operationalToday,
   operationalFilterKeys,
   filterOperationalData,
 } from "../domain/operational-filters.js";
@@ -12,7 +18,6 @@ import AccountMenu from "../auth/AccountMenu.jsx";
 import SupplyNavigation from "../navigation/SupplyNavigation.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  NavLink,
   useNavigate,
   useParams,
   useSearchParams,
@@ -44,6 +49,7 @@ import SupplyModules from "../components/SupplyModules.jsx";
 import SupplyOperationDialog from "../components/SupplyOperationDialog.jsx";
 import {
   supplyMenus,
+  supplyMenuId,
   supplyStates,
   requestsForTab,
 } from "../domain/supply-navigation.js";
@@ -116,12 +122,13 @@ export default function SupplyWorkspace({ role }) {
   const { user } = useAuth();
   const supply = role === "supply",
     am = role === "am";
-  const { "*": menu = "" } = useParams();
+  const { "*": routeMenu = "" } = useParams();
+  const menu=supplyMenuId(role,routeMenu);
   const [tabs, setSearchParams] = useSearchParams();
   const filters = useMemo(
     () =>
       Object.fromEntries(
-        operationalFilterKeys.map((key) => [key, tabs.get(key) || ""]),
+        operationalFilterKeys.map((key) => [key, tabs.get(key) || (am&&tabs.get('period')!=='all'&&!tabs.get('startDate')&&!tabs.get('endDate')?(key==='startDate'?operationalToday().slice(0,7)+'-01':key==='endDate'?operationalToday():''):'')]),
       ),
     [tabs],
   );
@@ -129,6 +136,7 @@ export default function SupplyWorkspace({ role }) {
   const setFilters = (patch) =>
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
+      if(am&&patch.startDate===''&&patch.endDate==='')next.set('period','all');
       for (const [key, value] of Object.entries(patch)) {
         if (value) next.set(key, value);
         else next.delete(key);
@@ -137,6 +145,7 @@ export default function SupplyWorkspace({ role }) {
     });
   const setTabs = (next) =>
     setSearchParams({
+      ...(tabs.get('period')==='all'?{period:'all'}:{}),
       ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
       ...next,
     });
@@ -245,7 +254,7 @@ export default function SupplyWorkspace({ role }) {
     [approved, setApproved] = useState({}),
     [reviewNote, setReviewNote] = useState("");
   useEffect(() => {
-    if (direct || activeMenu.id === "signature") {
+    if (direct || ["signature", "objectifs"].includes(activeMenu.id)) {
       setState({
         data: {
           requests: [],
@@ -284,6 +293,7 @@ export default function SupplyWorkspace({ role }) {
     am,
     direct,
     activeMenu.id === "signature",
+    activeMenu.id === "objectifs",
     am && activeMenu.id !== "livraisons" ? JSON.stringify(filters) : "",
   ]);
   useEffect(() => {
@@ -465,7 +475,9 @@ export default function SupplyWorkspace({ role }) {
       </a>
       <div className="app-shell">
         <aside className="sidebar" aria-label="Barre des menus">
-          <button
+          <div className="sidebar-heading"><div className="sidebar__brand">
+            <span className="sidebar-wordmark">uStock</span>
+          </div><button
             className="sidebar-toggle"
             onClick={toggleSidebar}
             aria-label={
@@ -480,65 +492,24 @@ export default function SupplyWorkspace({ role }) {
             ) : (
               <PanelLeftClose size={19} />
             )}
-          </button>
-          <div className="sidebar__brand">
-            <div className="brand" aria-label="upOwa">
-              <span className="brand__up">up</span>
-              <span className="brand__o">o</span>
-              <span className="brand__wa">wa</span>
-              <small className="brand__tagline">tracking des kits</small>
-            </div>
-          </div>
-          <div className="sidebar__eyebrow">Approvisionnement</div>
+          </button></div>
+          
           <SupplyNavigation role={role} managerId={managerId} />
           <div className="sidebar__bottom">
             <AccountMenu />
-            {user.role === "admin" && (
-              <nav
-                className="supply-role-switch"
-                aria-label="Espaces approvisionnement"
-              >
-                <NavLink to="/area-manager/dashboard">Area manager</NavLink>
-                <NavLink to="/commercial/dashboard">Commercial</NavLink>
-                <NavLink to="/supply-chain/dashboard">Supply chain</NavLink>
-                <NavLink to="/receptions">Réceptions</NavLink>
-              </nav>
-            )}
           </div>
         </aside>
         <main id="supply-content" className="main-content" tabIndex={-1}>
           <header className="topbar supply-title">
             <div>
-              <p className="page-kicker">
-                {am
-                  ? "Area manager"
-                  : supply
-                    ? "Supply chain"
-                    : "Équipe commerciale"}
-              </p>
+              
               <h1>
-                {am || activeMenu.id
-                  ? activeMenu.label
-                  : supply
-                    ? "Demandes à approvisionner"
-                    : "Besoins des Area managers"}
+                {activeMenu.label}
               </h1>
-              {activeMenu.id !== "signature" && (
-                <p className="page-subtitle">
-                  {am
-                    ? direct
-                      ? "Suivez les expéditions et confirmez les quantités reçues."
-                      : data?.manager?.name ||
-                        "Choisissez votre réseau pour commencer."
-                    : supply
-                      ? "Vérifiez le stock, ajustez les quantités, puis validez."
-                      : "Vérifiez les propositions, puis transmettez les besoins."}
-                </p>
-              )}
             </div>
-            <div className="supply-actions" data-navbar-tools>
+            <NavbarToolsMount>
               {!direct &&
-                activeMenu.id !== "signature" &&
+                !["signature", "objectifs"].includes(activeMenu.id) &&
                 !(am && activeMenu.id === "livraisons") && (
                   <FilterToolbar
                     searchValue={search}
@@ -559,19 +530,10 @@ export default function SupplyWorkspace({ role }) {
                     onRefresh={() => setRevision((r) => r + 1)}
                   />
                 )}
-              {am && activeMenu.id === "besoins" && workspaceReady && (
-                <button
-                  className="supply-primary"
-                  onClick={() => newRequest()}
-                  disabled={!data || saving}
-                >
-                  <Plus size={17} /> Nouvelle demande
-                </button>
-              )}
-            </div>
+            </NavbarToolsMount>
           </header>
           {!direct &&
-            activeMenu.id !== "signature" &&
+            !["signature", "objectifs"].includes(activeMenu.id) &&
             !(am && activeMenu.id === "livraisons") && (
               <OperationalFilters
                 open={filtersOpen}
@@ -581,7 +543,7 @@ export default function SupplyWorkspace({ role }) {
                 onReset={() =>
                   setFilters(
                     Object.fromEntries(
-                      operationalFilterKeys.map((k) => [k, ""]),
+                      operationalFilterKeys.map((k) => [k, am&&k==='startDate'?operationalToday().slice(0,7)+'-01':am&&k==='endDate'?operationalToday():""]),
                     ),
                   )
                 }
@@ -596,7 +558,7 @@ export default function SupplyWorkspace({ role }) {
             )}
 
           {!direct &&
-            activeMenu.id !== "signature" &&
+            !["signature", "objectifs"].includes(activeMenu.id) &&
             am &&
             user.role === "admin" &&
             data && (
@@ -626,20 +588,20 @@ export default function SupplyWorkspace({ role }) {
             )}
           {workspaceReady &&
             !direct &&
-            activeMenu.id !== "signature" &&
+            !["signature", "objectifs"].includes(activeMenu.id) &&
             !(am && activeMenu.id === "livraisons") && (
               <div className="overview-kpis supply-kpis supply-kpis--four">
                 {kpis.map(([label, value], index) => (
-                  <article
-                    key={label}
+                  <KpiMixCard
+                    key={label} title={label+' · kits concernés'} products={operationalKpiMix(displayData,role,activeMenu.id,index)} valueField="quantity"
                     className={`overview-metric ${index === 0 ? "overview-metric--primary" : ""}`}
                   >
                     <div>
                       <span>{label}</span>
                       <Boxes size={19} />
                     </div>
-                    <strong>{qty(value)}</strong>
-                  </article>
+                    <strong>{qty(value)}</strong><KpiSummaryDownload label={label} value={value}/>
+                  </KpiMixCard>
                 ))}
               </div>
             )}
@@ -661,8 +623,8 @@ export default function SupplyWorkspace({ role }) {
               {message}
             </p>
           )}
-          {activeMenu.id === "signature" ? (
-            <SignatureEditor />
+          {activeMenu.id === "objectifs" ? <SalesObjectives readOnly={am} managerId={managerId} /> : activeMenu.id === "signature" ? (
+            <SignatureEditor key={role} profile={role} />
           ) : (
             workspaceReady &&
             (direct ? (
@@ -678,6 +640,7 @@ export default function SupplyWorkspace({ role }) {
               />
             ) : activeMenu.id === "dashboard" ? (
               <SupplySummary
+                search={search}
                 data={displayData}
                 role={role}
                 basePath={basePath}
@@ -687,6 +650,7 @@ export default function SupplyWorkspace({ role }) {
               />
             ) : (
               <>
+                <div className="module-tabs-actions">
                 {(supply && !previousPages[menu]) ||
                 (am && activeMenu.id === "besoins") ? (
                   activeMenu.tabs.length > 0 && (
@@ -719,6 +683,18 @@ export default function SupplyWorkspace({ role }) {
                     ))}
                   </div>
                 )}
+          {am && activeMenu.id === "besoins" && workspaceReady && (
+            <div className="workspace-page-actions">
+              <button
+                className="supply-primary"
+                onClick={() => newRequest()}
+                disabled={!data || saving}
+              >
+                <Plus size={17} /> Nouvelle demande
+              </button>
+            </div>
+          )}
+                </div>
                 {am &&
                 activeMenu.id === "besoins" &&
                 activeTab === "propose" ? (

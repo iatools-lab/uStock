@@ -11,7 +11,8 @@ import {
 import { authRequest } from "../auth/AuthContext.jsx";
 import "../styles/signature.css";
 
-export default function SignatureEditor() {
+export default function SignatureEditor({profile}) {
+  const endpoint='/api/signature'+(profile?'?profile='+encodeURIComponent(profile):'');
   const canvas = useRef(null),
     drawing = useRef(false),
     importId = useRef(0);
@@ -29,7 +30,8 @@ export default function SignatureEditor() {
     preview = image || saved;
   useEffect(() => {
     let live = true;
-    authRequest("/api/signature")
+    setSaved(null);setDrawn(null);setUploaded(null);setLoading(true);
+    authRequest(endpoint)
       .then((r) => {
         if (live) setSaved(r.image);
       })
@@ -43,7 +45,7 @@ export default function SignatureEditor() {
       live = false;
       importId.current++;
     };
-  }, []);
+  }, [endpoint]);
   function point(e) {
     const c = canvas.current,
       r = c.getBoundingClientRect();
@@ -106,7 +108,7 @@ export default function SignatureEditor() {
     setError("");
     setMessage("");
     try {
-      const result = await authRequest("/api/signature", {
+      const result = await authRequest(endpoint, {
         image: remove ? null : image,
       });
       setSaved(result.image);

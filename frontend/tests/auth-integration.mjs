@@ -146,6 +146,17 @@ try {
         signature,
       );
       assert.equal((await request("/api/signature", opts)).data.image, null);
+      // Le même compte de présentation conserve deux signatures indépendantes.
+      assert.equal((await request('/api/signature?profile=supply',opts)).data.image,null);
+      assert.equal((await request('/api/signature?profile=am',{...opts,method:'POST',body:{image:signature}})).status,200);
+      assert.equal((await request('/api/signature?profile=am',opts)).data.image,signature);
+      assert.equal((await request('/api/signature?profile=supply',opts)).data.image,null);
+      await request('/api/signature?profile=supply',{...opts,method:'POST',body:{image:signature}});
+      await request('/api/signature?profile=am',{...opts,method:'POST',body:{image:null}});
+      assert.equal((await request('/api/signature?profile=am',opts)).data.image,null);
+      assert.equal((await request('/api/signature?profile=supply',opts)).data.image,signature);
+      assert.equal((await request('/api/signature?profile=am',supplyAccess)).status,403);
+      await request('/api/signature?profile=supply',{...opts,method:'POST',body:{image:null}});
       assert.equal(
         (
           await request("/api/signature", {

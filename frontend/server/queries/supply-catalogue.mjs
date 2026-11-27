@@ -24,18 +24,20 @@ export async function querySupplyKits(
   ).rows;
 }
 import { forecastNeeds } from "../../shared/forecast-needs.js";
+import {applyObjectiveForecast} from '../../shared/objective-planning.js';
 
-export function supplyEstimates(analysis, areaManagers) {
+export function supplyEstimates(analysis, areaManagers,objectivePlan) {
   const names = new Map(areaManagers.map((a) => [a.id, a.name]));
-  const horizonDays = 90,
+  const horizonDays = 60,
     bufferDays = 14;
-  const forecast = forecastNeeds(
+  const baseline = forecastNeeds(
     analysis,
     "amId",
-    horizonDays,
+    horizonDays-bufferDays,
     bufferDays,
     names,
   );
+  const forecast=applyObjectiveForecast(baseline,objectivePlan,'amId',horizonDays,0);
   return {
     estimates: forecast.detail
       .filter((row) => row.id !== "__unknown__")
@@ -44,6 +46,7 @@ export function supplyEstimates(analysis, areaManagers) {
         productId: row.product,
         stock: row.stock,
         estimatedNeed: row.need,
+        historicalNeed:baseline.detail.find(r=>r.id===row.id&&r.product===row.product)?.need||0,
       })),
     estimation: {
       observationDays: analysis.window.days,
@@ -51,6 +54,8 @@ export function supplyEstimates(analysis, areaManagers) {
       bufferDays,
       start: analysis.window.start,
       end: analysis.window.end,
+      objectivesIncluded:Boolean(objectivePlan?.applicable&&objectivePlan.rows?.length),
+      unallocatedObjective:forecast.unallocatedObjective||0,
     },
   };
 }

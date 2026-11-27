@@ -58,26 +58,26 @@ export function userAccounts(pool) {
     return { token, csrf, user: safeUser(user) };
   }
   return {
-    async signature(userId) {
+    async signature(userId,profile='admin') {
       return (
         (
           await q(
-            "SELECT image FROM identity.user_signature WHERE user_id=$1",
-            [userId],
+            "SELECT image FROM identity.user_signature WHERE user_id=$1 AND profile=$2",
+            [userId,profile],
           )
         )[0]?.image || null
       );
     },
-    async saveSignature(userId, image) {
+    async saveSignature(userId, image,profile='admin') {
       const normalized = signatureImage(image);
       if (normalized)
         await q(
-          "INSERT INTO identity.user_signature(user_id,image) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET image=excluded.image,updated_at=now()",
-          [userId, normalized],
+          "INSERT INTO identity.user_signature(user_id,profile,image) VALUES($1,$2,$3) ON CONFLICT(user_id,profile) DO UPDATE SET image=excluded.image,updated_at=now()",
+          [userId,profile,normalized],
         );
       else
-        await q("DELETE FROM identity.user_signature WHERE user_id=$1", [
-          userId,
+        await q("DELETE FROM identity.user_signature WHERE user_id=$1 AND profile=$2", [
+          userId,profile,
         ]);
       return normalized;
     },
@@ -350,11 +350,11 @@ export function userAccounts(pool) {
         return { temporaryPassword };
       });
     },
-    async bootstrap(email, name) {
+    async bootstrap(email, name, initialPassword) {
       const normalized = gmail(email),
-        temporaryPassword = secret().slice(0, 20),
+        temporaryPassword = initialPassword || secret().slice(0, 20),
         encoded = await hashPassword(temporaryPassword);
-      if (!String(name || "").trim())
+      if (!String(name || "").trim()||String(name).length>200)
         throw new AuthError("Le nom est obligatoire.");
       return transaction(async (c) => {
         const {

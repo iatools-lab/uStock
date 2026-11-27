@@ -142,7 +142,7 @@ export function BarChart(props) {
   );
 }
 export function CoverageChart({ rows }) {
-  const title = "Où soutenir les ventes avec davantage de stock ?";
+  const title = "Couverture du stock et variation des ventes";
   const explanation =
     "Chaque point représente le nom affiché quand on le touche. À droite, ses ventes ont augmenté ; à gauche, elles ont baissé. Plus le point est bas, moins le stock peut durer. Un point à droite et sous la ligne de 30 jours mérite donc de vérifier le réapprovisionnement. Les jours sont une estimation au rythme des ventes observées. Sans ventes de référence ou sans ventes actuelles, le point ne peut pas être placé : le nom reste dans le tableau.";
   return (

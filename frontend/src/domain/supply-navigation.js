@@ -1,6 +1,8 @@
+import {profileAnalyticsMenus} from '../../shared/profile-analytics.js';
 export const supplyMenus = {
   am: [
     { id: "dashboard", label: "Résumé", tabs: [] },
+    { id: "objectifs", label: "Ventes et objectifs", tabs: [] },
     {
       id: "",
       label: "Mon stock",
@@ -27,6 +29,7 @@ export const supplyMenus = {
   ],
   commercial: [
     { id: "dashboard", label: "Résumé", tabs: [] },
+    { id: "objectifs", label: "Objectifs de vente", tabs: [] },
     {
       id: "",
       label: "Demandes de stock",
@@ -42,6 +45,7 @@ export const supplyMenus = {
       label: "Stock national",
       tabs: [],
     },
+    ...profileAnalyticsMenus.commercial.map(([id,label])=>({id,label,tabs:[]})),
     {
       id: "livraisons",
       label: "Livraisons et réceptions",
@@ -66,9 +70,18 @@ export const supplyMenus = {
     },
     { id: "approvisionnement", label: "Approvisionnements", tabs: [] },
     { id: "stock", label: "Stock disponible", tabs: [] },
+    ...profileAnalyticsMenus.supply.map(([id,label])=>({id,label,tabs:[]})),
     { id: "signature", label: "Ma signature", tabs: [] },
   ],
 };
+export const profileMenuOrder={
+ am:['dashboard','objectifs','','besoins','livraisons','signature'],
+ commercial:['dashboard','objectifs','performance','analytique','stock','carte','previsions','','livraisons'],
+ supply:['dashboard','stock','carte','previsions','','approvisionnement','signature'],
+};
+for(const role of Object.keys(profileMenuOrder))supplyMenus[role].sort((a,b)=>profileMenuOrder[role].indexOf(a.id)-profileMenuOrder[role].indexOf(b.id));
+export function supplyMenuPath(role,id){return id|| (role==='am'?'stock':'demandes');}
+export function supplyMenuId(role,path){path=path.replace(/^\/+|\/+$/g,'');return path===(role==='am'?'stock':'demandes')?'':path;}
 export const supplyStates = {
   PROPOSED: "À vérifier par le commercial",
   UPDATED: "Proposition modifiée",

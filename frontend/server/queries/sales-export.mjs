@@ -8,7 +8,7 @@ import {
   GROUPS,
 } from "./stock-query.mjs";
 
-export async function querySalesExport(c, params, selection) {
+export async function querySalesExport(c, params, selection, profiles=[]) {
   for (const [, value] of params)
     if (value.length > 200) throw new Error("INVALID_FILTER");
   const today = (
@@ -24,7 +24,8 @@ export async function querySalesExport(c, params, selection) {
   const level = params.get("groupLevel"),
     key = params.get("groupKey");
   if (level && !GROUPS[level]) throw new Error("INVALID_GROUP");
-  const { decorate, byId } = await loadStockContext(c, period.end);
+  const { decorate:decorateBase, byId } = await loadStockContext(c, period.end,profiles);
+  const decorate=row=>{const result=decorateBase(row),selected=params.get('holderId');return selected&&result.supervisorIds?.includes(selected)?{...result,reportingHolderId:selected}:result;};
   const source = await queryContractDetails(c, {
     selection,
     params,

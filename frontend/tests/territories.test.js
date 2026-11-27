@@ -39,7 +39,8 @@ test('les circuits contradictoires et les entrepôts ne fournissent pas de lieu 
 });
 test('le référentiel agents applique une seule affectation par identifiant et conserve les rôles CRM',async()=>{
   const assignments=await loadAgentAssignments();
-  assert.equal(assignments.size,2543);
+  assert.equal(assignments.size,2705);
+  assert.equal(assignments.get('UP2510A064').dileId,'UP2404A103');
   const [agent]=mapAgents([{agent_number:'UP2408A030',agent_name:'Agent CRM',role:'BA+',location_region:'EST',location_arrondissement:'BATOURI'}],rows,assignments);
   assert.equal(agent.zone,'Zone 3');assert.equal(agent.region,'SUD');assert.equal(agent.arrondissement,'MVENGUE');
   assert.equal(agent.role,'BA+');assert.equal(agent.agent_name,'Agent CRM');assert.equal(agent.method,'agent_workbook');assert.equal(agent.conflict,true);
@@ -64,7 +65,7 @@ test('les onglets regroupent uniquement leur niveau et les entrepôts',()=>{
   for(const level of ['zone','region','department','arrondissement','amId','shopId'])assert.deepEqual(territoryPlace({holderKind:'central'},level,actors),{key:'__central__',label:'Entrepôts'});
 });
 test('les menus DG ont chacun une vue distincte et les autres profils sont retires',()=>{
-  assert.deepEqual(MENUS.dg.map(m=>liveView('dg',m.path)),['overview','stock','map','performance','forecast','analytics']);
+  assert.deepEqual(MENUS.dg.map(m=>liveView('dg',m.path)),['overview','stock','map','performance','analytics','forecast']);
   for(const [role,menus] of Object.entries(MENUS))for(const menu of menus)assert.ok(liveView(role,menu.path),`${role}/${menu.path}`);
   assert.equal(liveView('dg','inventaires'),null);
   assert.equal(liveView('dc','stock-national'),null);

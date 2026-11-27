@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { directRepository } from "./direct-supply.mjs";
+import { salesObjectiveRepository } from "./sales-objectives.mjs";
 import {
   SupplyError,
   text,
@@ -181,6 +182,7 @@ export function supplyRepository(client) {
     );
   return {
     ...directRepository(client),
+    ...salesObjectiveRepository(client),
     get,
     reservations,
     allocatedSerials,

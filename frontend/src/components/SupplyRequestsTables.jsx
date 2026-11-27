@@ -1,3 +1,4 @@
+import {operationalToday} from '../domain/operational-filters.js';
 import RequestActions from "./RequestActions.jsx";
 import RequestExport from "./RequestExport.jsx";
 
@@ -55,6 +56,7 @@ export default function SupplyRequestsTables({
               </div>
               <RequestExport request={request} />
             </header>
+            {role==='supply'&&<div className="decision-note"><strong>Priorité : {request.neededOn<operationalToday()?'échéance dépassée':request.lines.some(l=>managerEstimate(data,request.managerId,l.productId)?.stock===0)?'stock réseau épuisé':'à planifier'}</strong> · Besoin calculé sur {data.catalogue.estimation?.horizonDays||60} jours maximum{data.catalogue.estimation?.objectivesIncluded?', objectifs commerciaux inclus':''}.<div>{request.lines.map(l=>{const e=managerEstimate(data,request.managerId,l.productId),stock=(data.catalogue.stock||[]).filter(s=>s.productId===l.productId).reduce((n,s)=>n+Math.max(0,s.quantity-(data.reservations||[]).filter(r=>r.warehouseId===s.warehouseId&&r.productId===s.productId).reduce((n,r)=>n+r.quantity,0)),0);return <p key={l.productId}>{l.productName||l.productId} : stock réseau {e?.stock??'—'} · besoin {e?.estimatedNeed??'—'} · demandé {l.requested} · disponible central après réservation {stock}</p>;})}</div></div>}
             <div className="supply-table-scroll">
               <table className="supply-table">
                 <thead>

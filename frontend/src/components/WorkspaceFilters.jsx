@@ -12,7 +12,7 @@ export function FilterToolbar({
   searchPlaceholder,
 }) {
   const count = Object.entries(filters).filter(
-    ([key, value]) => value && !["date", "granularity"].includes(key),
+    ([key, value]) => value && !["date", "granularity", "search"].includes(key),
   ).length;
   return (
     <div className="workspace-toolbar">
@@ -138,6 +138,7 @@ export default function WorkspaceFilters({
         {choices("product", "Produit", "products")}
         {choices("zone", "Zone", "zones")}
         {choices("amId", "Area manager", "ams")}
+        {view==='stock'&&choices('holderId','Détenteur / réseau supervisé','holders')}
         {![
           "forecast",
           "performance",

@@ -3,11 +3,15 @@ services:
     build: .
     restart: unless-stopped
     init: true
-    ports:
-      - "127.0.0.1:${UKIT_HTTP_PORT:-3011}:3000"
+    network_mode: host
     environment:
+      NODE_ENV: production
+      HOST: 127.0.0.1
+      PORT: ${UKIT_HTTP_PORT:-3011}
       UKIT_CACHE_TTL_SECONDS: ${UKIT_CACHE_TTL_SECONDS:-60}
       UKIT_SELECTION_FILE: /app/selection/analysis-selection.sqlite
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
     volumes:
       - ./backend/.env:/app/backend/.env:ro
       - analysis-selection:/app/selection

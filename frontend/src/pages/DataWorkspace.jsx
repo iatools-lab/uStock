@@ -1,3 +1,6 @@
+import KpiMixCard from '../components/KpiMixCard.jsx';
+import {AnalyticsApiContext} from '../components/AnalyticsApiContext.jsx';
+import {TableSearchContext} from '../components/TableSearchContext.jsx';
 import AccountMenu from "../auth/AccountMenu.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import WorkspaceFilters, {
@@ -5,13 +8,14 @@ import WorkspaceFilters, {
 } from "../components/WorkspaceFilters.jsx";
 import "../styles/workspace-refinement.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { liveView } from "../domain/live-routing.js";
 import { LiveNationalStock, LiveStockMap } from "./LiveDirectorViews.jsx";
 import StrategicPerformance from "./StrategicPerformance.jsx";
 import { LiveAnalytics, LiveForecast } from "./LiveAnalytics.jsx";
 import RoleNavigation from "../navigation/RoleNavigation.jsx";
 import SupplyNavigation from "../navigation/SupplyNavigation.jsx";
+import { NavbarToolsMount } from "../components/NavbarSlot.jsx";
 import {
   Boxes,
   PackageCheck,
@@ -65,17 +69,17 @@ const filterKeys = [
   "holderId",
   "holderKind",
   "status",
-  "search",
 ];
 export default function DataWorkspace({
   supplyStock = false,
   commercialStock = false,
+  analyticsMenu = '',
 }) {
   const operationalStock = supplyStock || commercialStock;
   const { user } = useAuth();
   const role = "dg";
   const { "*": routeMenu = "" } = useParams();
-  const menu = operationalStock ? "stock-national" : routeMenu;
+  const menu = operationalStock ? analyticsMenu||"stock-national" : routeMenu;
   const [page, setPage] = useState(1),
     [retry, setRetry] = useState(0),
     [state, setState] = useState({ loading: true });
@@ -87,6 +91,7 @@ export default function DataWorkspace({
     }
   });
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [search,setSearch]=useState('');
   const snapshots = useRef(new Map());
   const [homeSales, setHomeSales] = useState({});
   const toggleSidebar = () => {
@@ -96,10 +101,11 @@ export default function DataWorkspace({
       localStorage.setItem("upowa:sidebar:collapsed", String(value));
     } catch {}
   };
-  const menuLabel = supplyStock
+  const menuLabel = supplyStock&&menu==='stock-national'
     ? "Stock disponible"
     : MENUS[role].find((item) => item.path === menu)?.label || "Vue d’ensemble";
-  const endpoint = "/api/local-stock";
+  const apiBase=commercialStock?'/api/commercial':supplyStock?'/api/supply-chain':'/api';
+  const endpoint = operationalStock?apiBase+'/stock':"/api/local-stock";
   const view = liveView(role, menu);
   const [levels, setLevels] = useState({}),
     [days, setDays] = useState(90);
@@ -151,7 +157,7 @@ export default function DataWorkspace({
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
-    const key = JSON.stringify([view, effectiveLevel, days, filters]);
+    const key = JSON.stringify([endpoint,view, effectiveLevel, days, filters]);
     const cached = snapshots.current.get(key);
     setState(
       cached && Date.now() - cached.at < 60000
@@ -189,7 +195,7 @@ export default function DataWorkspace({
         pending = false;
       }
     }
-    const initial = setTimeout(refresh, filters.search ? 300 : 0);
+    const initial = setTimeout(refresh, 0);
     const timer = setInterval(refresh, 60000);
     const onFocus = () => {
       if (!document.hidden) refresh();
@@ -211,7 +217,7 @@ export default function DataWorkspace({
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("storage", onSelection);
     };
-  }, [role, page, retry, filters, view, effectiveLevel, days]);
+  }, [role, endpoint, retry, filters, view, effectiveLevel, days]);
   useEffect(() => {
     if (view !== "overview" || !state.data?.scope.authorized) return;
     const controller = new AbortController();
@@ -247,6 +253,7 @@ export default function DataWorkspace({
     return () => controller.abort();
   }, [
     view,
+    endpoint,
     filters,
     effectiveLevel,
     days,
@@ -283,7 +290,7 @@ export default function DataWorkspace({
   if (data) filterData.current = data;
   if (!view) return <Navigate to={ROLE_ROUTES[role]} replace />;
   return (
-    <div
+    <AnalyticsApiContext.Provider value={apiBase}><div
       className={`role-operations role-${role} ${collapsed ? "sidebar-collapsed" : ""}`}
     >
       <a className="skip-link" href="#dashboard">
@@ -291,7 +298,9 @@ export default function DataWorkspace({
       </a>
       <div className="app-shell">
         <aside className="sidebar">
-          <button
+          <div className="sidebar-heading"><div className="sidebar__brand">
+            <span className="sidebar-wordmark">uStock</span>
+          </div><button
             className="sidebar-toggle"
             onClick={toggleSidebar}
             aria-label={
@@ -311,18 +320,8 @@ export default function DataWorkspace({
             ) : (
               <PanelLeftClose size={19} />
             )}
-          </button>
-          <div className="sidebar__brand">
-            <div className="brand" aria-label="upOwa">
-              <span className="brand__up">up</span>
-              <span className="brand__o">o</span>
-              <span className="brand__wa">wa</span>
-              <small className="brand__tagline">tracking des kits</small>
-            </div>
-          </div>
-          <div className="sidebar__eyebrow">
-            {operationalStock ? "Approvisionnement" : "Pilotage"}
-          </div>
+          </button></div>
+          {!operationalStock&&<div className="sidebar__eyebrow">Pilotage</div>}
           {operationalStock ? (
             <SupplyNavigation
               role={commercialStock ? "commercial" : "supply"}
@@ -337,30 +336,22 @@ export default function DataWorkspace({
         <main id="dashboard" className="main-content" tabIndex={-1}>
           <header className="topbar">
             <div>
-              <p className="page-kicker">
-                {commercialStock
-                  ? "Équipe commerciale"
-                  : supplyStock
-                    ? "Supply chain"
-                    : ROLE_LABELS[role]}
-              </p>
+              
               <h1>{menuLabel}</h1>
             </div>
-            {!operationalStock && user.role === "admin" && (
-              <Link className="secondary-button" to="/commercial">
-                Demandes de stock
-              </Link>
-            )}
-            <FilterToolbar
-              searchValue={filters.search}
-              onSearch={(search) => updateFilters({ search })}
-              filters={filters}
-              open={filtersOpen}
-              onToggle={() => setFiltersOpen((v) => !v)}
-              onRefresh={() => setRetry((n) => n + 1)}
-            />
+            <NavbarToolsMount>
+              <FilterToolbar
+                searchValue={search}
+                onSearch={setSearch}
+                searchPlaceholder="Rechercher dans les tableaux"
+                filters={filters}
+                open={filtersOpen}
+                onToggle={() => setFiltersOpen((v) => !v)}
+                onRefresh={() => setRetry((n) => n + 1)}
+              />
+            </NavbarToolsMount>
           </header>
-          <div
+          <TableSearchContext.Provider value={search}><div
             className={`${view === "overview" ? "overview" : "commercial-content"} live-stock`}
             data-live-view={view}
           >
@@ -441,8 +432,8 @@ export default function DataWorkspace({
                             AlertTriangle,
                           ],
                         ].map(([key, label, Icon], index) => (
-                          <article
-                            key={key}
+                          <KpiMixCard
+                            key={key} products={data.products} metric={key} title={label}
                             className={`overview-metric ${index === 0 ? "overview-metric--primary" : ""}`}
                           >
                             <div>
@@ -472,7 +463,7 @@ export default function DataWorkspace({
                                 ? "—"
                                 : quantity(data.metrics[key].value)}
                             </strong>
-                          </article>
+                          </KpiMixCard>
                         ))}
                       </section>
                       {homeSales.loading && !homeSales.data && (
@@ -534,6 +525,7 @@ export default function DataWorkspace({
                     <LiveNationalStock
                       data={data}
                       level={effectiveLevel}
+                      searchValue={search}
                       onLevel={setLevel}
                       filters={filters}
                       onFilter={updateFilters}
@@ -565,10 +557,10 @@ export default function DataWorkspace({
                 </>
               </>
             )}
-          </div>
+          </div></TableSearchContext.Provider>
         </main>
       </div>
-    </div>
+    </div></AnalyticsApiContext.Provider>
   );
 }
 function chartProducts(rows) {

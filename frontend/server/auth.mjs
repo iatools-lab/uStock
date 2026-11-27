@@ -1,4 +1,5 @@
 import pg from "pg";
+import {profileAnalyticsApi,canReadProfileAnalytics} from '../shared/profile-analytics.js';
 import { OAuth2Client } from "google-auth-library";
 import { settings } from "../../backend/scripts/bi/config.mjs";
 import { supplyConfiguration } from "./supply-postgres.mjs";
@@ -72,6 +73,7 @@ export function createAuthService({
     res.end(JSON.stringify(value));
   };
   return {
+    async health(){await store().list();},
     async handle(req, res) {
       const url = new URL(req.url, "http://localhost"),
         path = url.pathname;
@@ -125,6 +127,7 @@ export function createAuthService({
             json(res, { googleClientId: null });
             return true;
           }
+          await store().rate(`google-config:${req.socket.remoteAddress}`,300);
           const challenge = await store().challenge();
           res.setHeader(
             "Set-Cookie",
@@ -225,15 +228,18 @@ export function createAuthService({
             428,
           );
         const role = req.auth.user.role;
+        if(path==='/api/sales-objectives'&&!(['admin','commercial'].includes(role)||(role==='am'&&req.method==='GET')))throw new AuthError('Accès non autorisé.',403);
         if (path === "/api/signature") {
           if (!["admin", "am", "supply"].includes(role))
             throw new AuthError("Accès non autorisé.", 403);
+          const profile=url.searchParams.get('profile')||role;
+          if(!['admin','am','supply'].includes(profile)||(role!=='admin'&&profile!==role))throw new AuthError('Cette signature appartient à un autre profil.',403);
           if (req.method === "GET")
-            json(res, { image: await store().signature(req.auth.user.id) });
+            json(res, { image: await store().signature(req.auth.user.id,profile) });
           else if (req.method === "POST") {
             const body = await readJson(req, 400000);
             json(res, {
-              image: await store().saveSignature(req.auth.user.id, body.image),
+              image: await store().saveSignature(req.auth.user.id, body.image,profile),
             });
           } else throw new AuthError("Méthode non autorisée.", 405);
           return true;
@@ -243,7 +249,10 @@ export function createAuthService({
           ["/api/direct-shipments", "/api/supply-requests"].includes(path) &&
           ["admin", "supply", "am"].includes(role)
         )
-          req.signatureImage = await store().signature(req.auth.user.id);
+          {
+            const profile=role==='admin'?(path==='/api/direct-shipments'?(url.searchParams.get('view')==='receiver'?'am':'supply'):(url.searchParams.get('role')||'admin')):role;
+            req.signatureImage = ['am','supply','admin'].includes(profile)?await store().signature(req.auth.user.id,profile):null;
+          }
         if (path === "/api/users") {
           if (role !== "admin")
             throw new AuthError("Accès réservé à l’administration.", 403);
@@ -302,6 +311,8 @@ export function createAuthService({
         }
         if (path === "/api/analysis-selection" && role !== "admin")
           throw new AuthError("Accès réservé à l’administration.", 403);
+        const profileApi=profileAnalyticsApi(path);
+        if(profileApi&&!canReadProfileAnalytics(role,profileApi,url.searchParams,req.method))throw new AuthError('Accès non autorisé pour votre profil.',403);
         if (["/api/local-stock", "/api/sales-export"].includes(path)) {
           // Lecture du stock national et de ses exports pour supply et commercial.
           // Les vues direction et le périmètre des exclusions admin restent fermés.

@@ -1,10 +1,10 @@
+import AdminNavigation from '../navigation/AdminNavigation.jsx';
+import KpiSummaryDownload from '../components/KpiSummaryDownload.jsx';
 import NavbarSearch from "../components/NavbarSearch.jsx";
+import { NavbarToolsMount } from "../components/NavbarSlot.jsx";
 import { useEffect, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
 import {
   Users,
-  Settings,
-  ArrowLeft,
   Plus,
   RefreshCw,
   Pencil,
@@ -123,28 +123,10 @@ export default function UsersAdmin() {
       <div className="app-shell">
         <aside className="sidebar" aria-label="Administration">
           <div className="sidebar__brand">
-            <div className="brand" aria-label="upOwa">
-              <span className="brand__up">up</span>
-              <span className="brand__o">o</span>
-              <span className="brand__wa">wa</span>
-              <small className="brand__tagline">tracking des kits</small>
-            </div>
+            <span className="sidebar-wordmark">uStock</span>
           </div>
           <div className="sidebar__eyebrow">Administration</div>
-          <nav className="sidebar__nav">
-            <NavLink className="nav-item nav-item--active" to="/admin/users">
-              <Users size={19} />
-              <span>Utilisateurs</span>
-            </NavLink>
-            <Link className="nav-item" to="/admin">
-              <Settings size={19} />
-              <span>Périmètre d’analyse</span>
-            </Link>
-            <Link className="nav-item" to="/directeur">
-              <ArrowLeft size={19} />
-              <span>Tableau de bord</span>
-            </Link>
-          </nav>
+          <AdminNavigation/>
           <div className="sidebar__bottom">
             <AccountMenu />
           </div>
@@ -152,41 +134,43 @@ export default function UsersAdmin() {
         <main className="main-content">
           <header className="topbar supply-title">
             <div>
-              <p className="page-kicker">Administration</p>
+
               <h1>Gestion des utilisateurs</h1>
             </div>
-            <div className="supply-actions">
+            <NavbarToolsMount>
               <NavbarSearch
                 label="Rechercher un utilisateur"
                 placeholder="Nom, Gmail ou rôle"
                 value={search}
                 onChange={setSearch}
               />
-              <button
-                className="secondary-button"
-                onClick={() => setRevision((n) => n + 1)}
-                disabled={busy}
-              >
-                <RefreshCw size={16} />
-                Actualiser
-              </button>
-              <button
-                className="supply-primary"
-                onClick={() => edit()}
-                disabled={busy}
-              >
-                <Plus size={16} />
-                Nouvel utilisateur
-              </button>
-              <button
-                className="secondary-button"
-                disabled={busy}
-                onClick={() => setImporting(true)}
-              >
-                Importer Google Sheets
-              </button>
-            </div>
+            </NavbarToolsMount>
           </header>
+          <div className="workspace-page-actions">
+            <button
+              className="secondary-button"
+              onClick={() => setRevision((n) => n + 1)}
+              disabled={busy}
+            >
+              <RefreshCw size={16} />
+              Actualiser
+            </button>
+            <button
+              className="supply-primary"
+              onClick={() => edit()}
+              disabled={busy}
+            >
+              <Plus size={16} />
+              Nouvel utilisateur
+            </button>
+            <button
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => setImporting(true)}
+            >
+              Importer Google Sheets
+            </button>
+          </div>
           <div className="overview-kpis supply-kpis supply-kpis--four">
             {[
               ["Utilisateurs", users.length],
@@ -199,7 +183,7 @@ export default function UsersAdmin() {
                   <span>{label}</span>
                   <Users size={18} />
                 </div>
-                <strong>{value}</strong>
+                <strong>{value}</strong><KpiSummaryDownload label={label} value={value}/>
               </article>
             ))}
           </div>

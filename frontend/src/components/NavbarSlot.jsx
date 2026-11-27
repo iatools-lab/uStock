@@ -1,10 +1,27 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-export default function NavbarSlot({ children }) {
+
+const NavbarContext = createContext(null);
+export function NavbarToolsProvider({ children }) {
   const [target, setTarget] = useState(null);
-  useEffect(
-    () => setTarget(document.querySelector(".topbar [data-navbar-tools]")),
-    [],
+  const value = useMemo(() => ({ target, setTarget }), [target]);
+  return (
+    <NavbarContext.Provider value={value}>{children}</NavbarContext.Provider>
   );
-  return target ? createPortal(children, target) : children;
+}
+export function NavbarToolsMount({ children, className = "" }) {
+  const context = useContext(NavbarContext);
+  return (
+    <div
+      ref={context?.setTarget}
+      className={`navbar-tools ${className}`}
+      data-navbar-tools
+    >
+      {children}
+    </div>
+  );
+}
+export default function NavbarSlot({ children }) {
+  const context = useContext(NavbarContext);
+  return context?.target ? createPortal(children, context.target) : null;
 }

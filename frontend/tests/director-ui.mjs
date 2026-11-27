@@ -16,13 +16,28 @@ try{
   await page.goto(base+path+'?startDate=2026-10-01&endDate=2026-10-31');
   await page.locator('.national-summary').waitFor();
   summaries.push(await page.locator('.national-summary').innerText());
+  for(const card of await page.locator('.national-summary .kpi-mix-card').all()){
+   await card.click();await page.getByRole('dialog').waitFor();
+   assert.equal(await page.getByRole('dialog').locator('.product-state-table tbody tr').count()>0,true);
+   await page.getByRole('button',{name:'Fermer le mix produit'}).click();
+  }
+  await page.locator('.national-summary .kpi-mix-card').first().focus();await page.keyboard.press('Enter');await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');
+  let calls=0;const countRequest=request=>{if(request.url().includes('/api/local-stock'))calls++;};page.on('request',countRequest);
+  const originalUrl=page.url(),originalKpis=await page.locator('.national-summary').innerText();
+  await page.locator('.navbar-search input').fill('introuvable-rapidite-987');
+  await page.waitForFunction(()=>document.querySelectorAll('.territory-card').length===0);
+  await page.waitForTimeout(450);
+  assert.equal(calls,0,'la recherche ne doit déclencher aucune requête métier');
+  assert.equal(page.url(),originalUrl);assert.equal(await page.locator('.national-summary').innerText(),originalKpis);
+  await page.locator('.navbar-search input').fill('');
+  await page.locator('.territory-card').first().waitFor();page.off('request',countRequest);
   if(path.startsWith('/supply-chain')){
    assert.equal(await page.getByRole('heading',{name:'Stock disponible',exact:true}).count(),1);
    assert.deepEqual(await page.locator('.sidebar__nav a[href^="/supply-chain"]').allTextContents(),['Résumé','Demandes','Approvisionnements','Stock disponible','Ma signature']);
   }
   if(path.startsWith('/commercial')){
    assert.equal(await page.getByRole('heading',{name:'Stock national',exact:true}).count(),1);
-   assert.deepEqual(await page.locator('.sidebar__nav a[href^="/commercial"]').allTextContents(),['Résumé','Demandes de stock','Stock national','Livraisons et réceptions']);
+   assert.deepEqual(await page.locator('.sidebar__nav a[href^="/commercial"]').allTextContents(),['Résumé','Objectifs de vente','Demandes de stock','Stock national','Livraisons et réceptions']);
   }
   await page.locator('.filter-trigger').click();
   for(const label of ['Période','Début de période','Fin de période','Produit','Zone','Area manager','État'])await page.getByLabel(label,{exact:true}).waitFor();

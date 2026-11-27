@@ -5,8 +5,10 @@ import {
   locateAgent,
   enrichAgentNetwork,
 } from "./territories.mjs";
+import {objectiveNetwork} from './objective-network.mjs';
+import {applyAgentProfiles} from './agent-profiles.mjs';
 
-export async function loadStockContext(c, asOfDate) {
+export async function loadStockContext(c, asOfDate, profiles=[]) {
   const territories = await loadTerritories();
   const assignments = await loadAgentAssignments();
   // Les données CRM sont relues ; seules leurs correspondances géographiques inchangées sont mémorisées.
@@ -66,7 +68,9 @@ export async function loadStockContext(c, asOfDate) {
     )
   ).rows;
   enrichAgentNetwork(agents, network);
-  const byId = new Map(agents.map((a) => [a.agent_number, a]));
+  applyAgentProfiles(agents,profiles,a=>locateAgent(a,territories));
+  const hierarchy=objectiveNetwork({agents});
+  const byId = hierarchy.byId;
   const decorate = (row) => {
     const agent = byId.get(row.holder_id);
     const route = byId.get(row.routing_shop_id);
@@ -81,12 +85,16 @@ export async function loadStockContext(c, asOfDate) {
       holderId: row.holder_id,
       holderName: row.holder_name || agent?.agent_name,
       holderKind: agent?.holderKind || "unknown",
+      supervisorIds:agent?.supervisorIds||[row.holder_id].filter(Boolean),
+      reportingHolderId:agent?.reportingHolderId||row.holder_id,
+      dileId:agent?.objectiveDileId||null,
+      mbaId:agent?.mbaId||null,
       region: agent?.region || (useRoute ? route.region : null),
       department: agent?.department || (useRoute ? route.department : null),
       arrondissement:
         agent?.arrondissement || (useRoute ? route.arrondissement : null),
       zone: agent?.zone || (useRoute ? route.zone : null),
-      amId: agent?.amId || (useRoute ? route.amId : null),
+      amId: agent?.objectiveManagerId||agent?.amId || (useRoute ? route.amId : null),
       shopId:
         row.status === "DEPLOYED" && useRoute
           ? route.agent_number
@@ -95,5 +103,5 @@ export async function loadStockContext(c, asOfDate) {
       conflict: agent?.conflict,
     };
   };
-  return { territories, agents, byId, decorate };
+  return { territories, agents:hierarchy.agents, byId, decorate };
 }

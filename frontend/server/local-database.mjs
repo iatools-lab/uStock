@@ -23,6 +23,14 @@ import { createAuthService } from "./auth.mjs";
 import { querySupplyRecipients } from "./queries/direct-supply.mjs";
 import { registerDirectSupplyRoutes } from "./direct-supply-routes.mjs";
 import { registerSupplyRoutes } from "./supply-routes.mjs";
+import { registerSalesObjectiveRoutes } from "./sales-objectives-routes.mjs";
+import { queryObjectiveParticipants, queryObjectiveSales, scopeObjectiveCatalogue, loadObjectiveContext } from "./queries/sales-objectives.mjs";
+import { objectivesWorkbook } from "./objectives-workbook.mjs";
+import { objectiveLedger, objectiveMonth, ledgerMonth, monthEnd, nextMonth } from "../shared/sales-objectives.js";
+import {buildObjectivePlan} from '../shared/objective-planning.js';
+import {hierarchyAudit} from './queries/hierarchy-audit.mjs';
+import {validateAgentProfile} from './queries/agent-profiles.mjs';
+import {registerProfileAnalyticsRoutes} from './profile-analytics-routes.mjs';
 import { shopSupplyEstimates } from "./queries/supply-catalogue.mjs";
 import { assertSupplyAction } from "./supply-access.mjs";
 import {
@@ -87,6 +95,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
   if (!Number.isFinite(ttl) || ttl < 0 || ttl > 3600)
     throw new Error("INVALID_CACHE_TTL");
   const cache = createSnapshotCache({ ttl: ttl * 1000 });
+  const objectiveCache = createSnapshotCache({ttl:Math.min(ttl,60)*1000,maxEntries:12});
   // Le referentiel ne contient pas de selection utilisateur ; il reste en memoire.
   const contexts = createSnapshotCache({
     ttl: Math.min(ttl, 60) * 1000,
@@ -101,7 +110,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
   let context;
   const contextProvider = (c, date, identity) =>
     contexts.get(JSON.stringify([context, date, identity.loaded]), () =>
-      loadStockContext(c, date),
+      loadStockContext(c, date, selection.agents?.()||[]),
     );
   async function snapshot(params) {
     params = new URLSearchParams(params);
@@ -123,7 +132,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       month: "2-digit",
       day: "2-digit",
     }).format(new Date());
-    const reference = `${file.mtimeMs}:${file.size}`,
+    const reference = [file,...['Agents_Terrain_Uniformises_Corrige_V2.xlsx','Agents_Hierarchie_Terrain.xlsx'].map(name=>statSync(new URL('./'+name,import.meta.url)))].map(info=>`${info.mtimeMs}:${info.size}`).join('|'),
       current = JSON.stringify([rules.revision, reference, date]);
     if (context !== current) {
       cache.clear();
@@ -152,6 +161,17 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
           contextProvider,
         },
       );
+      if(['forecast','performance'].includes(params.get('view'))&&data.analysis){
+        const targets=await requestStore().objectiveList();
+        if(targets.length){
+          const end=data.analysis.window.end,start=data.analysis.window.start;
+          const earliest=targets.map(t=>t.month).sort()[0]+'-01';
+          const planningContext=await objectiveContext(end);
+          const catalogue=await objectiveCache.get('planning-catalogue:'+end+':'+rules.revision,()=>queryObjectiveParticipants(c,end,planningContext));
+          const sales=earliest<=end?await objectiveCache.get(JSON.stringify(['planning-sales',earliest,end,rules.revision]),()=>queryObjectiveSales(c,{selection:rules,start:earliest,end,context:planningContext})):[];
+          data.objectivePlan=buildObjectivePlan({targets,participants:catalogue.participants,sales,start,end,filters:Object.fromEntries(params)});
+        }else data.objectivePlan={applicable:true,rows:[],reason:'Aucun objectif réel enregistré par le commercial.'};
+      }
       await c.query("COMMIT");
       return data;
     } catch (error) {
@@ -162,10 +182,11 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     }
   }
   async function administration(params) {
+    if(params.get('view')==='hierarchy')return {revision:selection.read().revision,rows:hierarchyAudit(await objectiveContext(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Douala',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())))};
     const c = await pool.connect();
     try {
       await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const data = await querySelection(c, params, selection.read());
+      const data = await querySelection(c, params, selection.read(),selection.agents?.()||[]);
       await c.query("COMMIT");
       return data;
     } catch (error) {
@@ -176,6 +197,13 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     }
   }
   async function saveSelection(body) {
+    if(['save-agent','restore-agent'].includes(body?.action)){
+      const current=await administration(new URLSearchParams({view:'hierarchy'}));
+      const profile=validateAgentProfile(body,current.rows);
+      const result=selection.saveAgent({...body,profile});
+      cache.clear();contexts.clear();queries.clear();objectiveCache.clear();context=undefined;
+      return result;
+    }
     if (
       !body ||
       !["asset", "product"].includes(body.kind) ||
@@ -213,9 +241,9 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       const data =
         params.get("exportDetails") === "true"
           ? params.get("adminExport") === "true"
-            ? await querySelection(c, params, rules)
+            ? await querySelection(c, params, rules,selection.agents?.()||[])
             : await queryStock(c, params, rules, { contextProvider })
-          : await querySalesExport(c, params, rules);
+          : await querySalesExport(c, params, rules,selection.agents?.()||[]);
       if (data.total > 1048575) throw new Error("EXPORT_TOO_LARGE");
       if (
         params.has("expectedCount") &&
@@ -282,7 +310,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       );
     Object.assign(
       catalogue,
-      supplyEstimates(forecast.analysis, catalogue.areaManagers),
+      supplyEstimates(forecast.analysis, catalogue.areaManagers,forecast.objectivePlan),
     );
     const shipped = (await requestStore().list()).filter((r) =>
       ["SHIPPED", "RECEIVED", "DISPUTED", "RESOLVED"].includes(r.status),
@@ -370,7 +398,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
       startDate: start,
       endDate: end,
     });
-    for (const key of ["startDate", "endDate", "product", "shopId", "holderId"])
+    for (const key of ["startDate", "endDate", "product", "shopId", "holderId", "dileId"])
       if (filters[key]) params.set(key, filters[key]);
     if (kits) {
       params.set("exportDetails", "true");
@@ -395,6 +423,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
             "product",
             "shopId",
             "holderId",
+            "dileId",
             "startDate",
             "endDate",
           ].includes(key),
@@ -406,6 +435,7 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
         : [],
       catalogue: {
         products: catalogue.products,
+        diles:(await objectiveCatalogue()).participants.filter(p=>p.kind==='dile'&&p.managerId===managerId).map(p=>({id:p.id,name:p.name})),
         areaManagers: [manager],
         warehouses: [],
         stock: [],
@@ -524,6 +554,75 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     }
     return requestStore().directReceive(body, scope);
   }
+  async function objectiveCatalogue(){
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Douala',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    return objectiveCache.get('catalogue:'+today+':'+selection.read().revision,async()=>queryObjectiveParticipants(null,today,await objectiveContext(today)));
+  }
+  function objectiveContext(date){return contexts.get('objectives-network:'+date+':'+selection.read().revision,()=>objectiveRead(client=>loadObjectiveContext(client,date,selection.agents?.()||[])));}
+  async function objectiveRead(read){
+    const client=await pool.connect();
+    try{await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const data=await read(client);await client.query('COMMIT');return data;}
+    catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
+    finally{client.release();}
+  }
+  async function salesObjectivesWorkspace(params,managerId=null){
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Douala',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const month=params.get('month')||'';if(month&&!objectiveMonth(month))throw new SupplyError('Choisissez un mois valide.');
+    const periodStart=params.get('startDate')||'',periodEnd=params.get('endDate')||today;
+    if(periodStart||params.get('endDate')){
+      for(const date of [periodStart||periodEnd,periodEnd])if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw new SupplyError('Date invalide.');
+      if(periodStart>periodEnd||periodEnd>today)throw new SupplyError('Période invalide.');
+    }
+    const fullCatalogue=await objectiveCatalogue();
+    if(managerId==='')return {chooseManager:true,areaManagers:fullCatalogue.participants.filter(p=>p.kind==='am').map(p=>({id:p.id,name:p.name})),participants:[],zones:[],rows:[],targets:[],history:[]};
+    if(managerId&&!fullCatalogue.participants.some(p=>p.kind==='am'&&p.id===managerId))throw new SupplyError('Réseau AM introuvable.',403);
+    const catalogue=scopeObjectiveCatalogue(fullCatalogue,managerId);
+    const participants=catalogue.participants;
+    const allowed=row=>!managerId||participants.some(p=>p.kind===row.kind&&p.id===row.participantId&&p.zone===row.zone);
+    if(params.get('view')==='template')return {...catalogue,...await objectivesWorkbook(catalogue.participants)};
+    const targets=(await requestStore().objectiveList()).filter(allowed);
+    const last=params.get('endDate')?periodEnd.slice(0,7):month||[today.slice(0,7),...targets.map(t=>t.month)].sort().at(-1);
+    let start=targets.filter(t=>t.month<=last).map(t=>t.month).sort()[0]||null;
+    let sales=[];
+    const objectiveSelection=selection.read();
+    if(start||managerId){
+      const end=params.get('endDate')?periodEnd:last<today.slice(0,7)?monthEnd(last):today;
+      const salesStart=managerId&&!month&&!periodStart?null:(start?start+'-01':(periodStart||month+'-01'));
+      if(!salesStart||salesStart<=end)sales=await objectiveCache.get(JSON.stringify(['actual',salesStart,end,objectiveSelection.revision]),async()=>{const context=await objectiveContext(end);return objectiveRead(client=>queryObjectiveSales(client,{selection:objectiveSelection,start:salesStart,end,context}));});
+    }
+    sales=sales.filter(row=>ledgerMonth(row.month)&&allowed(row));
+    if(managerId)start=[...targets.map(t=>t.month),...sales.map(s=>s.month),month||today.slice(0,7)].sort()[0];
+    const ledgerTargets=[...targets];
+    if(managerId){
+      const manager=participants.find(p=>p.kind==='am'&&p.id===managerId),grouped=new Map();
+      for(const t of targets.filter(t=>t.kind==='dile')){const key=JSON.stringify([t.zone,t.month]);if(!grouped.has(key))grouped.set(key,{zone:t.zone,month:t.month,quantity:0});grouped.get(key).quantity+=t.quantity;}
+      for(const t of grouped.values())if(!targets.some(r=>r.kind==='am'&&r.month===t.month&&r.zone===t.zone))ledgerTargets.push({...t,kind:'am',participantId:managerId,participantName:manager.name,derived:true,trackingOnly:true});
+    }
+    if(managerId&&start)for(const p of participants)if(!targets.some(t=>t.participantId===p.id&&t.kind===p.kind&&t.zone===p.zone))ledgerTargets.push({kind:p.kind,participantId:p.id,participantName:p.name,zone:p.zone,month:start,quantity:0,trackingOnly:true});
+    const rows=[];
+    if(start)for(let cursor=periodStart?periodStart.slice(0,7):month||start;cursor<=last;cursor=nextMonth(cursor))rows.push(...objectiveLedger(ledgerTargets,sales,cursor,today.slice(0,7)));
+    if(periodStart){
+      const periodSales=await objectiveCache.get(JSON.stringify(['period-sales',periodStart,periodEnd,objectiveSelection.revision]),async()=>{const context=await objectiveContext(periodEnd);return objectiveRead(client=>queryObjectiveSales(client,{selection:objectiveSelection,start:periodStart,end:periodEnd,context}));});
+      const totals=new Map(periodSales.filter(allowed).map(r=>[JSON.stringify([r.kind,r.participantId,r.zone,r.month]),r.quantity]));
+      for(const row of rows){row.monthSold=row.sold;row.sold=totals.get(JSON.stringify([row.kind,row.participantId,row.zone,row.month]))||0;}
+    }
+    const history=managerId?[]:await requestStore().objectiveHistory();
+    return {...catalogue,month,today,managerId,period:{start:periodStart,end:periodEnd},rows,targets,history,source:'raw_upowa_schema.crm_contracts',selectionRevision:objectiveSelection.revision};
+  }
+  async function salesObjectivesAction(body){
+    if(body.action==='delete'){const result=await requestStore().objectiveDelete(body);cache.clear();return result;}
+    if(body.action==='import'){
+      const catalogue=await objectiveCatalogue();
+      if(!Array.isArray(body.entries)||!body.entries.length||body.entries.length>1000)throw new SupplyError('Importez entre 1 et 1 000 objectifs.');
+      const entries=body.entries.map(entry=>{
+        const matches=catalogue.participants.filter(p=>p.id===String(entry.agentId||'').trim());
+        if(matches.length!==1||!matches[0].zone)throw new SupplyError('Agent inconnu, ambigu ou sans zone : '+String(entry.agentId||''));
+        const p=matches[0];return {participantId:p.id,kind:p.kind,zone:entry.zone||p.zone,arrondissement:entry.arrondissement||p.arrondissement||'',month:entry.month,quantity:entry.quantity,cashTarget:entry.cashTarget,sourceQuantity:entry.sourceQuantity,source:'Import Excel par identifiant agent'};
+      });
+      const result=await requestStore().objectiveSave({...body,entries,reason:'Import Excel par identifiant agent'},catalogue);cache.clear();return result;
+    }
+    const result=await requestStore().objectiveSave(body,await objectiveCatalogue());cache.clear();return result;
+  }
   let closing;
   return {
     snapshot,
@@ -537,8 +636,10 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
     directAction,
     supplyKitOptions,
     areaManagerWorkspace,
+    salesObjectivesWorkspace, salesObjectivesAction,
     health: async () => {
       await pool.query("SELECT 1");
+      await requestStore().objectiveList();
     },
     close: () =>
       (closing ||= (async () => {
@@ -552,6 +653,8 @@ export function createLocalDatabase({ selectionStore, supplyStore } = {}) {
   };
 }
 export function registerDatabaseRoutes(server, database) {
+  registerProfileAnalyticsRoutes(server,database);
+  registerSalesObjectiveRoutes(server,database);
   registerDirectSupplyRoutes(server, database);
   registerSupplyRoutes(server, database);
   server.middlewares.use("/api/sales-export", async (req, res) => {
@@ -632,8 +735,15 @@ export function registerDatabaseRoutes(server, database) {
       } catch {
         throw new Error("INVALID_BODY");
       }
+      if(['save-agent','restore-agent'].includes(body?.action))body.actor=req.auth?.user?.name||'Administrateur';
       res.end(JSON.stringify(await database.saveSelection(body)));
     } catch (error) {
+      if(error.message==='INVALID_STALE_HIERARCHY'){
+        res.statusCode=409;res.end(JSON.stringify({error:'Le référentiel a changé. Rechargez la page avant d’enregistrer.'}));return;
+      }
+      if(error.message.startsWith('INVALID_AGENT')){
+        res.statusCode=400;res.end(JSON.stringify({error:'Vérifiez le nom, le rôle et les responsables : ils doivent exister et ne pas créer de boucle hiérarchique.'}));return;
+      }
       res.statusCode = error.message.startsWith("INVALID_") ? 400 : 503;
       res.end(
         JSON.stringify({

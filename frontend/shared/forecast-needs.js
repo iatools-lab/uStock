@@ -33,6 +33,7 @@ export function forecastNeeds(
     if (!cells.has(key))
       cells.set(key, {
         id,
+        zone:r.zone,
         product: r.product,
         productName: r.productName,
         label: name(r, dimension, names),

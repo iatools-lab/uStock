@@ -1,4 +1,5 @@
 import { ExcelButton } from "./ExcelTable.jsx";
+import {useAnalyticsExport} from './AnalyticsApiContext.jsx';
 import "../styles/sales-download.css";
 export default function KpiDownload({
   data,
@@ -15,6 +16,7 @@ export default function KpiDownload({
   adminScope,
   stockCondition,
 }) {
+  const endpoint=useAnalyticsExport();
   async function getData() {
     if (rows)
       return {
@@ -52,7 +54,7 @@ export default function KpiDownload({
       p.set("groupLevel", groupLevel);
       p.set("groupKey", groupKey);
     }
-    const response = await fetch("/api/sales-export?" + p, {
+    const response = await fetch(endpoint+"?" + p, {
         cache: "no-store",
       }),
       result = await response.json();

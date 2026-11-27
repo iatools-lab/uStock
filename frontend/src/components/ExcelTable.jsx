@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
+import {useTableSearch} from './TableSearchContext.jsx';
 
 export function ExcelButton({title,headers,rows,metadata=[],getData,iconOnly=false}){
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -19,6 +20,8 @@ export function ExcelButton({title,headers,rows,metadata=[],getData,iconOnly=fal
 }
 
 export default function ExcelTable({title,headers,rows,totals,metadata=[]}){
+  const search=useTableSearch().trim().toLocaleLowerCase('fr');
+  const visible=search?rows.filter(row=>row.some(value=>String(value??'').toLocaleLowerCase('fr').includes(search))):rows;
   const text=value=>typeof value==='number'?value.toLocaleString('fr-FR'):value;
-  return <section className="panel table-panel"><div className="panel__head"><h2>{title}</h2><ExcelButton title={title} headers={headers} rows={totals?[...rows,totals]:rows} metadata={metadata}/></div><div className="table-scroll"><table><thead><tr>{headers.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{text(v)}</td>)}</tr>)}</tbody>{totals&&<tfoot><tr>{totals.map((v,j)=><th key={j}>{text(v)}</th>)}</tr></tfoot>}</table></div></section>;
+  return <section className="panel table-panel"><div className="panel__head"><h2>{title}</h2><ExcelButton title={title} headers={headers} rows={totals&&!search?[...visible,totals]:visible} metadata={search?[...metadata,['Recherche',search]]:metadata}/></div><div className="table-scroll"><table><thead><tr>{headers.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{visible.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{text(v)}</td>)}</tr>)}{!visible.length&&<tr><td colSpan={headers.length}>Aucun résultat.</td></tr>}</tbody>{totals&&!search&&<tfoot><tr>{totals.map((v,j)=><th key={j}>{text(v)}</th>)}</tr></tfoot>}</table></div></section>;
 }

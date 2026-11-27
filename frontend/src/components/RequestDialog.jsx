@@ -6,6 +6,7 @@ export default function RequestDialog({
   onClose,
   busy,
   title = "Nouvelle demande de stock",
+  eyebrow = 'Approvisionnement',
 }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function RequestDialog({
     >
       <header className="supply-dialog-heading">
         <div>
-          <p className="eyebrow">Approvisionnement</p>
+          <p className="eyebrow">{eyebrow}</p>
           <h2 id="new-request-title">{title}</h2>
         </div>
         <button

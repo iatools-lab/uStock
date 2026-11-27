@@ -1,4 +1,5 @@
 import { ExcelButton } from "./ExcelTable.jsx";
+import {useAnalyticsExport} from './AnalyticsApiContext.jsx';
 import "../styles/sales-download.css";
 const columns = [
   ["serialNumber", "N° de série du kit"],
@@ -32,6 +33,7 @@ export default function SalesDownload({
   product,
   view,
 }) {
+  const endpoint=useAnalyticsExport();
   async function getData() {
     const interval = window ||
       data.salesWindow || {
@@ -57,7 +59,7 @@ export default function SalesDownload({
       params.set("groupKey", groupKey);
     }
     if (product !== undefined) params.set("product", product || "__unknown__");
-    const response = await fetch("/api/sales-export?" + params, {
+    const response = await fetch(endpoint+"?" + params, {
       cache: "no-store",
     });
     if (!response.headers.get("content-type")?.includes("application/json"))

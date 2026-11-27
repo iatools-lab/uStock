@@ -255,10 +255,11 @@ test("les receptions prevues restent distinctes du stock Upya et sont versionnee
 });
 
 test("les menus et onglets orientent chaque role vers les demandes de son etape", () => {
-  assert.equal(supplyMenus.commercial.length, 4);
+  assert.equal(supplyMenus.commercial.length, 9);
+  assert.ok(supplyMenus.commercial.some(menu => menu.id === 'objectifs'));
   assert.deepEqual(
     supplyMenus.supply.map((m) => m.id),
-    ["dashboard", "", "approvisionnement", "stock", "signature"],
+    ["dashboard", "stock", "carte", "previsions", "", "approvisionnement", "signature"],
   );
   const rows = [
     "SUBMITTED",

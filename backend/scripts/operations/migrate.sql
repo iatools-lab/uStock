@@ -206,6 +206,37 @@ ALTER TABLE supply.direct_shipment ADD COLUMN IF NOT EXISTS receiver_signature t
 ALTER TABLE supply.supply_shipment ADD COLUMN IF NOT EXISTS sender_signature text;
 ALTER TABLE supply.supply_shipment ADD COLUMN IF NOT EXISTS receiver_signature text;
 INSERT INTO supply.schema_version(version) VALUES(6) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS supply.sales_objective (
+ id uuid PRIMARY KEY, kind text NOT NULL CHECK(kind IN ('am','dile')),
+ participant_id text NOT NULL,participant_name text NOT NULL,zone text NOT NULL,
+ month text NOT NULL CHECK(month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),quantity integer NOT NULL CHECK(quantity BETWEEN 0 AND 1000000),
+ cash_target bigint CHECK(cash_target>=0),source text NOT NULL DEFAULT '',source_quantity numeric,
+ version integer NOT NULL DEFAULT 1,actor text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(kind,participant_id,zone,month)
+);
+CREATE TABLE IF NOT EXISTS supply.sales_objective_history (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,objective_id uuid NOT NULL REFERENCES supply.sales_objective(id),
+ action text NOT NULL CHECK(action IN ('CREATED','UPDATED','DELETED')),actor text NOT NULL,
+ old_quantity integer,new_quantity integer,reason text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE supply.sales_objective ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;
+INSERT INTO supply.schema_version(version) VALUES(7) ON CONFLICT DO NOTHING;
+ALTER TABLE supply.sales_objective ADD COLUMN IF NOT EXISTS arrondissement text NOT NULL DEFAULT '';
+ALTER TABLE supply.sales_objective DROP CONSTRAINT IF EXISTS sales_objective_kind_participant_id_zone_month_key;
+CREATE UNIQUE INDEX IF NOT EXISTS sales_objective_identity ON supply.sales_objective(month,participant_id,zone,arrondissement,quantity) WHERE active;
+INSERT INTO supply.schema_version(version) VALUES(9) ON CONFLICT DO NOTHING;
+ALTER TABLE identity.user_signature ADD COLUMN IF NOT EXISTS profile text;
+UPDATE identity.user_signature s SET profile=u.role FROM identity.app_user u WHERE u.id=s.user_id AND s.profile IS NULL;
+ALTER TABLE identity.user_signature ALTER COLUMN profile SET NOT NULL;
+ALTER TABLE identity.user_signature DROP CONSTRAINT IF EXISTS user_signature_pkey;
+ALTER TABLE identity.user_signature ADD PRIMARY KEY(user_id,profile);
+INSERT INTO supply.schema_version(version) VALUES(8) ON CONFLICT DO NOTHING;
+ALTER TABLE identity.user_signature ADD COLUMN IF NOT EXISTS profile text;
+UPDATE identity.user_signature s SET profile=u.role FROM identity.app_user u WHERE u.id=s.user_id AND s.profile IS NULL;
+ALTER TABLE identity.user_signature ALTER COLUMN profile SET NOT NULL;
+ALTER TABLE identity.user_signature DROP CONSTRAINT IF EXISTS user_signature_pkey;
+ALTER TABLE identity.user_signature ADD PRIMARY KEY(user_id,profile);
+INSERT INTO supply.schema_version(version) VALUES(8) ON CONFLICT DO NOTHING;
 CREATE INDEX IF NOT EXISTS direct_shipment_recipient ON supply.direct_shipment(recipient_type,recipient_id,sent_at DESC);
 CREATE TABLE IF NOT EXISTS supply.direct_line (
   shipment_id uuid NOT NULL REFERENCES supply.direct_shipment(id) ON DELETE RESTRICT,

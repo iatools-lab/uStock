@@ -56,12 +56,14 @@ export function matchesGroup(row, params) {
     "department",
     "arrondissement",
     "amId",
+    "dileId",
     "shopId",
     "holderId",
     "holderKind",
   ]) {
     const value = params.get(key);
     if (!value) continue;
+    if(key==='holderId'&&row.supervisorIds?.includes(value))continue;
     const actual = key === "product" ? row.productReference : row[key];
     if (value === "__unknown__") {
       if (actual != null && actual !== "") return false;
@@ -90,16 +92,17 @@ const asRows = (map) =>
 export function territoryPlace(row, level, byId) {
   if (level !== "holderId" && row.holderKind === "central")
     return { key: "__central__", label: "Entrepôts" };
-  if (!row[level]) return null;
+  const placeKey=level==='holderId'?(row.reportingHolderId||row.holderId):row[level];
+  if (!placeKey) return null;
   const label =
     level === "holderId"
-      ? row.holderName
+      ? byId.get(placeKey)?.agent_name||row.holderName
       : level === "amId"
         ? byId.get(row.amId)?.agent_name
         : level === "shopId"
           ? byId.get(row.shopId)?.agent_name
           : row[level];
-  return label ? { key: row[level], label } : null;
+  return label ? { key: placeKey, label } : null;
 }
 export async function queryStock(
   c,
@@ -180,9 +183,10 @@ export async function queryStock(
     options: {},
   };
   if (role === "am") return denied;
-  const { territories, agents, byId, decorate } = await (contextProvider
+  const { territories, agents, byId, decorate:decorateBase } = await (contextProvider
     ? contextProvider(c, asOfDate, identity)
     : loadStockContext(c, asOfDate));
+  const decorate=row=>{const result=decorateBase(row),selected=params.get('holderId');return selected&&result.supervisorIds?.includes(selected)?{...result,reportingHolderId:selected}:result;};
   if (params.get("section") === "analysis") {
     if (view !== "overview") throw new Error("INVALID_SECTION");
     const analysis = await queryAnalysis(c, {
@@ -677,7 +681,7 @@ export async function queryStock(
     ).rows,
   };
   const relevant = new Set(
-    grouped.flatMap((row) => [row.holderId, row.shopId]).filter(Boolean),
+    grouped.flatMap((row) => [row.holderId, row.shopId,...(row.supervisorIds||[])]).filter(Boolean),
   );
   for (const [name, field] of Object.entries({
     regions: "region",
@@ -702,6 +706,7 @@ export async function queryStock(
   options.shops = agents
     .filter((a) => a.holderKind === "shop" && relevant.has(a.agent_number))
     .map((a) => ({ value: a.agent_number, label: a.agent_name }));
+  options.holders=agents.filter(a=>relevant.has(a.agent_number)).map(a=>({value:a.agent_number,label:`${a.agent_name||a.agent_number}${a.role?' · '+a.role:''}`})).sort((a,b)=>a.label.localeCompare(b.label,'fr'));
   const sourceDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Douala",
     year: "numeric",

@@ -1,4 +1,6 @@
+import {recentFirst} from './recent-first.js';
 export const operationalFilterKeys = [
+  "dileId",
   "startDate",
   "endDate",
   "product",
@@ -17,6 +19,7 @@ export const operationalToday = () =>
     day: "2-digit",
   }).format(new Date());
 export function periodFilter(kind, today = operationalToday()) {
+  if(kind==='today')return {startDate:today,endDate:today};
   if (kind === "all") return { startDate: "", endDate: "" };
   const year = today.slice(0, 4),
     month = Number(today.slice(5, 7));
@@ -88,21 +91,21 @@ export function filterOperationalData(data, filters) {
   return {
     ...data,
     activePeriod: Boolean(filters.startDate || filters.endDate),
-    requests,
-    shipments: filterShipments(data.shipments || [], filters),
+    requests:recentFirst(requests),
+    shipments: recentFirst(filterShipments(data.shipments || [], filters)),
     holders: (data.holders || []).filter(product),
     reservations: (data.reservations || []).filter(
       (r) => product(r) && warehouse(r),
     ),
     catalogue: {
       ...data.catalogue,
-      stock: (data.catalogue.stock || []).filter(
+      stock: (data.catalogue?.stock || []).filter(
         (r) => product(r) && warehouse(r),
       ),
-      estimates: (data.catalogue.estimates || []).filter(
+      estimates: (data.catalogue?.estimates || []).filter(
         (r) => product(r) && manager(r),
       ),
-      shopEstimates: (data.catalogue.shopEstimates || []).filter(
+      shopEstimates: (data.catalogue?.shopEstimates || []).filter(
         (r) => product(r) && (!filters.shopId || r.shopId === filters.shopId),
       ),
     },

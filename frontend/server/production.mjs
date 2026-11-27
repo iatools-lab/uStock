@@ -9,6 +9,7 @@ import {
   registerDatabaseRoutes,
 } from "./local-database.mjs";
 import { settings } from "../../backend/scripts/bi/config.mjs";
+import {validateProductionConfig} from './production-config.mjs';
 import { productionSelection } from "./production-selection.mjs";
 import { reportDatabaseFailure } from "./database-diagnostics.mjs";
 import { createAuthService } from "./auth.mjs";
@@ -49,6 +50,7 @@ export function createProductionServer({
         if (url.pathname === "/readyz") {
           try {
             await database.health();
+            await auth.health?.();
           } catch (error) {
             const failure = reportDatabaseFailure("readiness", error);
             res.statusCode = 503;
@@ -81,6 +83,7 @@ export function createProductionServer({
               "/api/analysis-selection",
               "/api/supply-requests",
               "/api/direct-shipments",
+              "/api/sales-objectives",
             ].includes(url.pathname) && req.method === "POST"
           )
         ) {
@@ -91,6 +94,7 @@ export function createProductionServer({
               "/api/analysis-selection",
               "/api/supply-requests",
               "/api/direct-shipments",
+              "/api/sales-objectives",
             ].includes(url.pathname)
               ? "GET, POST"
               : "GET",
@@ -202,6 +206,7 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const env = settings();
+  validateProductionConfig(env);
   const port = Number(env.PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("INVALID_PORT");

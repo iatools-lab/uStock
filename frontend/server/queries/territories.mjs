@@ -28,6 +28,8 @@ const aliases = {
 };
 let cached;
 let agentWorkbook;
+let legacyHierarchy;
+let fullHierarchy;
 let workbookCache, workbookPending;
 async function readWorkbook(file, mtime) {
   if (workbookCache?.mtime === mtime) return workbookCache.book;
@@ -46,13 +48,18 @@ async function readWorkbook(file, mtime) {
 export async function loadAgentAssignments() {
   const file = new URL("../Agents_Terrain_Uniformises.xlsx", import.meta.url),
     info = await stat(file);
-  if (agentWorkbook?.mtime === info.mtimeMs) return agentWorkbook.assignments;
+  const legacyFile=new URL('../Agents_Terrain_Uniformises_Corrige_V2.xlsx',import.meta.url),legacyInfo=await stat(legacyFile);
+  const hierarchyFile=new URL('../Agents_Hierarchie_Terrain.xlsx',import.meta.url),hierarchyInfo=await stat(hierarchyFile);
+  const identity=`${info.mtimeMs}:${legacyInfo.mtimeMs}:${hierarchyInfo.mtimeMs}`;
+  if (agentWorkbook?.mtime === identity) return agentWorkbook.assignments;
   const book = await readWorkbook(file, info.mtimeMs);
-  const assignments = parseAgentAssignments(book);
-  agentWorkbook = { mtime: info.mtimeMs, assignments };
+  if(legacyHierarchy?.mtime!==legacyInfo.mtimeMs)legacyHierarchy={mtime:legacyInfo.mtimeMs,book:await readXlsxFile(fileURLToPath(legacyFile))};
+  if(fullHierarchy?.mtime!==hierarchyInfo.mtimeMs)fullHierarchy={mtime:hierarchyInfo.mtimeMs,book:await readXlsxFile(fileURLToPath(hierarchyFile))};
+  const assignments = parseAgentAssignments(book,legacyHierarchy.book,fullHierarchy.book);
+  agentWorkbook = { mtime: identity, assignments };
   return assignments;
 }
-export function parseAgentAssignments(book) {
+export function parseAgentAssignments(book,legacyBook=[],hierarchyBook=[]) {
   const data = book.find((sheet) => sheet.sheet === "Agents_uniformises")?.data;
   if (!data || normalize(data[0]?.[0]) !== "AGENT NUMBER")
     throw new Error("INVALID_AGENT_MAPPING");
@@ -93,6 +100,7 @@ export function parseAgentAssignments(book) {
       .map((row) => clean(row[0])),
   );
   const hierarchy = new Map();
+  const mbaLinks=new Map();
   const dileLinks = new Map();
   for (const row of (
     book.find((s) => s.sheet === "Informations_complementaires")?.data || []
@@ -100,6 +108,7 @@ export function parseAgentAssignments(book) {
     const id = clean(row[0]),
       manager = clean(row[5]);
     const dile = clean(row[4]);
+    const mba=clean(row[3]);if(id&&mba&&!conflicts.has(id)){const links=mbaLinks.get(id)||new Set();links.add(mba);mbaLinks.set(id,links);}
     if (id && dile && !conflicts.has(id)) {
       const links = dileLinks.get(id) || new Set();
       links.add(dile);
@@ -116,6 +125,25 @@ export function parseAgentAssignments(book) {
   for (const [id, list] of dileLinks)
     if (assignments.has(id) && list.size === 1)
       assignments.get(id).dileId = [...list][0];
+  for(const [id,list] of mbaLinks)if(assignments.has(id)&&list.size===1)assignments.get(id).mbaId=[...list][0];
+  const old=legacyBook.find(s=>s.sheet==='Controle_qualite')?.data||[];
+  if(normalize(old[0]?.[4])==='DILE SOURCE'&&normalize(old[0]?.[5])==='AREA MANAGER SOURCE'){
+    const grouped=new Map();
+    for(const row of old.slice(1)){const id=clean(row[1]);if(!id||conflicts.has(id)||!assignments.has(id))continue;if(!grouped.has(id))grouped.set(id,{dile:new Set(),manager:new Set()});const g=grouped.get(id);if(clean(row[4]))g.dile.add(clean(row[4]));if(clean(row[5]))g.manager.add(clean(row[5]));}
+    for(const [id,g] of grouped){const a=assignments.get(id);if(!dileLinks.has(id)&&g.dile.size===1)a.dileId=[...g.dile][0];if(!hierarchy.has(id)&&g.manager.size===1)a.managerId=[...g.manager][0];}
+  }
+  const source=hierarchyBook.find(s=>s.sheet==='Hierarchie')?.data||[];
+  if(source.length&&normalize(source[0]?.[0])!=='AGENT NUMBER')throw new Error('INVALID_AGENT_HIERARCHY');
+  const declared=new Map();
+  for(const row of source.slice(1)){const id=clean(row[0]);if(!id||conflicts.has(id))continue;if(!declared.has(id))declared.set(id,[]);declared.get(id).push(row);}
+  for(const [id,list] of declared){
+    if(!assignments.has(id))assignments.set(id,{identity:{name:unique(list.map(r=>({value:clean(r[1])})),'value'),role:unique(list.map(r=>({value:clean(r[2])})),'value')}});
+    const a=assignments.get(id);
+    for(const [index,field,latest] of [[3,'mbaId',mbaLinks],[4,'dileId',dileLinks],[5,'managerId',hierarchy]]){
+      if(latest.has(id))continue;const values=[...new Set(list.map(r=>clean(r[index])).filter(Boolean))];
+      if(values.length===1)a[field]=values[0];else if(values.length>1)a[field]=null;
+    }
+  }
   return assignments;
 }
 export async function loadTerritories() {
@@ -457,6 +485,7 @@ export function mapAgents(agents, rows, assignments = new Map()) {
       ...declared,
       declaredAmId: assigned.managerId || null,
       dileId: assigned.dileId || null,
+      mbaId: assigned.mbaId || null,
       method: Object.keys(declared).length ? "agent_workbook" : location.method,
       conflict: Boolean(conflict),
     };

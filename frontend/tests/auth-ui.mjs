@@ -194,7 +194,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(base + "/area-manager/dashboard");
   await page
-    .getByRole("heading", { name: "Mes raccourcis", exact: true })
+    .getByRole("heading", { name: "Actions rapides", exact: true })
     .waitFor();
   assert.equal(
     await page.getByLabel("Mon Area manager", { exact: true }).count(),

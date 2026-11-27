@@ -1,11 +1,10 @@
+import AdminNavigation from '../navigation/AdminNavigation.jsx';
 import NavbarSearch from "../components/NavbarSearch.jsx";
+import { NavbarToolsMount } from "../components/NavbarSlot.jsx";
 import { authFetch } from "../auth/AuthContext.jsx";
 import AccountMenu from "../auth/AccountMenu.jsx";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import {
-  Settings,
-  ArrowLeft,
   CheckCircle2,
   Ban,
   RefreshCw,
@@ -112,32 +111,10 @@ export default function AnalysisAdmin() {
       <div className="app-shell">
         <aside className="sidebar">
           <div className="sidebar__brand">
-            <div className="brand" aria-label="upOwa">
-              <span className="brand__up">up</span>
-              <span className="brand__o">o</span>
-              <span className="brand__wa">wa</span>
-              <small className="brand__tagline">tracking des kits</small>
-            </div>
+            <span className="sidebar-wordmark">uStock</span>
           </div>
           <div className="sidebar__eyebrow">Administration locale</div>
-          <nav className="sidebar__nav" aria-label="Administration">
-            <Link className="nav-item" to="/admin/users">
-              <Settings size={19} />
-              <span>Utilisateurs</span>
-            </Link>
-            <Link
-              className="nav-item nav-item--active"
-              to="/admin"
-              aria-current="page"
-            >
-              <Settings size={19} />
-              <span>Périmètre d’analyse</span>
-            </Link>
-            <Link className="nav-item" to="/directeur">
-              <ArrowLeft size={19} />
-              <span>Tableau de bord</span>
-            </Link>
-          </nav>
+          <AdminNavigation/>
           <div className="sidebar__bottom">
             <AccountMenu />
           </div>
@@ -145,25 +122,27 @@ export default function AnalysisAdmin() {
         <main className="main-content" id="admin-content">
           <header className="topbar">
             <div>
-              <p className="page-kicker">Administrateur</p>
+
               <h1>Équipements retenus dans l’analyse</h1>
-              <p className="page-subtitle">
-                Kits complets en stock et ventes issues des contrats Upya.
-              </p>
+
             </div>
-            <NavbarSearch
-              label={
-                tab === "products" ? "Rechercher un produit" : "Rechercher"
-              }
-              value={tab === "products" ? productSearch : draft}
-              onChange={(value) => {
-                if (tab === "products") setProductSearch(value);
-                else {
-                  setDraft(value);
-                  change("search", value);
+            <NavbarToolsMount>
+              <NavbarSearch
+                label={
+                  tab === "products" ? "Rechercher un produit" : "Rechercher"
                 }
-              }}
-            />
+                value={tab === "products" ? productSearch : draft}
+                onChange={(value) => {
+                  if (tab === "products") setProductSearch(value);
+                  else {
+                    setDraft(value);
+                    change("search", value);
+                  }
+                }}
+              />
+            </NavbarToolsMount>
+          </header>
+          <div className="workspace-page-actions">
             <button
               className="secondary-button"
               onClick={() => setVersion((n) => n + 1)}
@@ -171,7 +150,7 @@ export default function AnalysisAdmin() {
             >
               <RefreshCw size={16} /> Actualiser
             </button>
-          </header>
+          </div>
           <p className="notice">
             Les décisions sont conservées après rechargement et appliquées à
             toutes les analyses. Un produit exclu reste exclu, même si un

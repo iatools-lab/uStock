@@ -1,4 +1,8 @@
+import KpiMixCard,{groupMixRows} from '../components/KpiMixCard.jsx';
 import ExcelTable from "../components/ExcelTable.jsx";
+import {ChartInfo} from '../components/ChartFrame.jsx';
+import CommercialObjectiveComparison,{CommercialObjectiveInfo} from '../components/CommercialObjectiveComparison.jsx';
+import {applyObjectiveForecast} from '../../shared/objective-planning.js';
 import KpiScope from "../components/KpiScope.jsx";
 import SalesDownload from "../components/SalesDownload.jsx";
 import KpiDownload from "../components/KpiDownload.jsx";
@@ -123,7 +127,7 @@ export function LiveAnalytics({ data, filters = {} }) {
     <div className="live-analysis" data-live-view="analytics">
       <KpiScope filters={filters} options={data.options} />
       <div className="decision-kpis">
-        <article>
+        <KpiMixCard title="Kits vendus" products={groupMixRows(analysis.rows.filter(r=>r.status==='DEPLOYED'),'quantity')} valueField="quantity">
           <span>
             Kits vendus
             <SalesDownload
@@ -134,8 +138,8 @@ export function LiveAnalytics({ data, filters = {} }) {
             />
           </span>
           <strong>{quantity(zoneNeeds.totals.sold)}</strong>
-        </article>
-        <article>
+        </KpiMixCard>
+        <KpiMixCard title="Besoin pour 30 jours" products={groupMixRows(zoneNeeds.detail,'need')} valueField="quantity">
           <span>
             Besoin pour 30 jours
             <KpiDownload
@@ -162,8 +166,8 @@ export function LiveAnalytics({ data, filters = {} }) {
           </span>
           <strong>{quantity(zoneNeeds.totals.need)}</strong>
           <small>Au rythme des ventes observées</small>
-        </article>
-        <article>
+        </KpiMixCard>
+        <KpiMixCard title="Nouveaux défauts" products={groupMixRows(analysis.rows.filter(r=>r.status==='DEFECTIVE'),'quantity')} valueField="quantity">
           <span>
             Nouveaux défauts
             <KpiDownload
@@ -189,7 +193,7 @@ export function LiveAnalytics({ data, filters = {} }) {
             />
           </span>
           <strong>{quantity(defective)}</strong>
-        </article>
+        </KpiMixCard>
       </div>
       <Tabs
         label="Tendances"
@@ -215,17 +219,17 @@ export function LiveAnalytics({ data, filters = {} }) {
                 dimension="zone"
                 status="DEPLOYED"
                 names={names}
-                title="Quelles zones gagnent ou perdent des ventes ?"
+                title="Évolution des ventes par zone"
               />
               <Bars
-                title="Quelles régions portent les ventes ?"
+                title="Ventes par région"
                 rows={
                   monthlySeries(analysis, "region", "DEPLOYED", names).ranking
                 }
               />
             </div>
             <ExcelTable
-              title="Quels area managers renforcer en priorité ?"
+              title="Couverture du stock par Area manager"
               headers={[
                 "Area manager",
                 "Vendus",
@@ -250,10 +254,10 @@ export function LiveAnalytics({ data, filters = {} }) {
                 dimension="product"
                 status="DEPLOYED"
                 names={names}
-                title="Quels produits progressent dans les ventes ?"
+                title="Évolution des ventes par produit"
               />
               <BarChart
-                title="Quels produits faut-il réapprovisionner ?"
+                title="Besoins de réapprovisionnement par produit"
                 rows={stockProductRows}
                 seriesSpec={[
                   { key: "stock", label: "En stock" },
@@ -269,12 +273,12 @@ export function LiveAnalytics({ data, filters = {} }) {
           <>
             <div className="analysis-grid">
               <TrendChart
-                title="Le stock disponible augmente-t-il ou diminue-t-il ?"
+                title="Évolution du stock disponible"
                 {...stockCurve}
                 subtitle="Stock cumulé en fin de période."
               />
               <Bars
-                title="Quels produits concentrent les nouveaux défauts ?"
+                title="Nouveaux kits défectueux par produit"
                 rows={
                   monthlySeries(analysis, "product", "DEFECTIVE", names).ranking
                 }
@@ -294,18 +298,19 @@ export function LiveAnalytics({ data, filters = {} }) {
 
 export function LiveForecast({ data, filters = {} }) {
   const [tab, setTab] = useState("zone");
-  const horizon = 90,
+  const horizon = 60,
     buffer = 14;
   const analysis = data.analysis,
     names = new Map((data.options.ams || []).map((r) => [r.value, r.label]));
   if (!analysis) return null;
-  const forecast = forecastNeeds(analysis, tab, horizon, buffer, names),
+  const baseline = forecastNeeds(analysis, tab, horizon-buffer, buffer, names);
+  const forecast = data.objectivePlan?.applicable&&data.objectivePlan.rows.length?applyObjectiveForecast(forecastNeeds(analysis,'amId',horizon-buffer,buffer,names),data.objectivePlan,tab,horizon,0):baseline,
     t = forecast.totals,
     matrix = needsMatrix(forecast);
   const metadata = [
     ...exportMetadata(analysis),
     ["Horizon (jours)", horizon],
-    ["Sécurité (jours)", buffer],
+    ["Sécurité incluse dans les 60 jours", buffer],
   ];
   const projection = [0, 1, 2, 3].map((i) => ({
     month: i ? `J+${Math.round((horizon * i) / 3)}` : "Départ",
@@ -316,7 +321,7 @@ export function LiveForecast({ data, filters = {} }) {
     <div className="live-analysis" data-live-view="forecast">
       <KpiScope filters={filters} options={data.options} />
       <div className="commercial-metrics">
-        <article>
+        <KpiMixCard title="Vendus sur la période observée" products={groupMixRows(forecast.detail,'sold')} valueField="quantity">
           <span>
             Vendus sur la période observée
             <SalesDownload
@@ -327,8 +332,8 @@ export function LiveForecast({ data, filters = {} }) {
             />
           </span>
           <strong>{quantity(t.sold)}</strong>
-        </article>
-        <article>
+        </KpiMixCard>
+        <KpiMixCard title="Kits disponibles" products={groupMixRows(forecast.detail,'stock')} valueField="quantity">
           <span>
             Kits disponibles
             <KpiDownload
@@ -341,8 +346,8 @@ export function LiveForecast({ data, filters = {} }) {
             />
           </span>
           <strong>{quantity(t.stock)}</strong>
-        </article>
-        <article>
+        </KpiMixCard>
+        <KpiMixCard title="Stock cible" products={groupMixRows(forecast.detail,'target')} valueField="quantity">
           <span>
             Stock cible
             <KpiDownload
@@ -368,8 +373,8 @@ export function LiveForecast({ data, filters = {} }) {
             />
           </span>
           <strong>{quantity(t.target)}</strong>
-        </article>
-        <article>
+        </KpiMixCard>
+        <KpiMixCard title="Besoin estimé" products={groupMixRows(forecast.detail,'need')} valueField="quantity">
           <span>
             Besoin estimé
             <KpiDownload
@@ -395,9 +400,9 @@ export function LiveForecast({ data, filters = {} }) {
             />
           </span>
           <strong>{quantity(t.need)}</strong>
-        </article>
+        </KpiMixCard>
       </div>
-      <Tabs
+      <div className="module-tabs-actions">      <Tabs
         label="Besoins"
         value={tab}
         onChange={setTab}
@@ -406,12 +411,15 @@ export function LiveForecast({ data, filters = {} }) {
           ["amId", "Par area manager"],
           ["product", "Par kit"],
         ]}
-      />
+      /><div className="tabs-help-actions"><ChartInfo title="Prévisions de besoins" explanation="Prévision sur 60 jours maximum, sécurité incluse. Stock cible = le plus élevé entre le besoin au rythme des ventes et le besoin issu des objectifs commerciaux. Le mix produit des objectifs est estimé selon les ventes observées, pas saisi par le commercial."/><CommercialObjectiveInfo plan={data.objectivePlan} forecast/></div></div>
       <div
         id="Besoins-panel"
         role="tabpanel"
         aria-labelledby={`Besoins-${tab}`}
       >
+        {!data.objectivePlan?.applicable&&<p className="decision-note">{data.objectivePlan?.reason}</p>}
+        {!!forecast.unallocatedObjective&&<p role="status" className="decision-note">{quantity(forecast.unallocatedObjective)} kits d’objectifs restent à répartir par produit : aucun historique de vente exploitable dans les réseaux concernés. Ils ne sont pas ajoutés artificiellement à la matrice.</p>}
+        <CommercialObjectiveComparison plan={data.objectivePlan} analysis={analysis} dimension={tab==='zone'?'zone':'amId'} forecast part="charts"/>
         <div className="analysis-grid">
           <Bars
             title="Besoins de réapprovisionnement"
@@ -429,6 +437,7 @@ export function LiveForecast({ data, filters = {} }) {
           />
         </div>
         {tab === "zone" && <Redistribution analysis={analysis} part="charts" />}
+        <CommercialObjectiveComparison plan={data.objectivePlan} analysis={analysis} dimension={tab==='zone'?'zone':'amId'} forecast part="tables"/>
         <ExcelTable
           title="Récapitulatif des besoins"
           headers={[

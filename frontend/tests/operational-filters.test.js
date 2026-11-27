@@ -6,7 +6,18 @@ import {
   inPeriod,
   periodFilter,
 } from "../src/domain/operational-filters.js";
+test("un écran sans catalogue pendant le chargement ou le choix du réseau ne plante pas", () => {
+  for (const data of [{}, {chooseManager:true}, {requests:[]}]) {
+    const result=filterOperationalData(data,{});
+    assert.deepEqual(result.catalogue.stock,[]);
+    assert.deepEqual(result.catalogue.estimates,[]);
+    assert.deepEqual(result.catalogue.shopEstimates,[]);
+    assert.deepEqual(result.requests,[]);
+  }
+  assert.equal(filterOperationalData(null,{}),null);
+});
 test("les périodes respectent le calendrier camerounais et les bornes inclusives", () => {
+  assert.deepEqual(periodFilter('today','2026-11-27'),{startDate:'2026-11-27',endDate:'2026-11-27'});
   assert.deepEqual(periodFilter("quarter", "2026-11-25"), {
     startDate: "2026-10-01",
     endDate: "2026-11-25",

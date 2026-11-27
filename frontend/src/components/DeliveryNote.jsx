@@ -3,6 +3,7 @@ import { FileDown } from "lucide-react";
 import {
   deliveryShipment,
   createDeliveryNote,
+  hasDeliverySignature,
 } from "../domain/delivery-note.js";
 
 export default function DeliveryNote({ shipment, request }) {
@@ -16,7 +17,7 @@ export default function DeliveryNote({ shipment, request }) {
       <button
         type="button"
         className="secondary-button supply-row-action"
-        disabled={busy}
+        disabled={busy || !hasDeliverySignature(source)}
         aria-label="Télécharger le bon de livraison"
         title="Télécharger le bon de livraison PDF"
         onClick={async (event) => {
@@ -38,6 +39,7 @@ export default function DeliveryNote({ shipment, request }) {
         <FileDown size={15} />
         {busy ? "Téléchargement…" : "Bon de livraison"}
       </button>
+      {!hasDeliverySignature(source)&&<small>Signature requise sur cette livraison pour télécharger le bon.</small>}
       {error && <small role="alert">{error}</small>}
     </div>
   );

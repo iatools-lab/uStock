@@ -1,3 +1,7 @@
+import KpiMixCard from './KpiMixCard.jsx';
+import {productQuantities} from '../domain/operational-kpi-mix.js';
+import {recentFirst} from '../domain/recent-first.js';
+import KpiSummaryDownload from './KpiSummaryDownload.jsx';
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus, Trash2, Truck } from "lucide-react";
@@ -10,6 +14,7 @@ import OperationalFilters from "./OperationalFilters.jsx";
 import { FilterToolbar } from "./WorkspaceFilters.jsx";
 import {
   operationalFilterKeys,
+  operationalToday,
   filterShipments,
 } from "../domain/operational-filters.js";
 const types = { am: "Area manager", dile: "DILE", shop: "Boutique" };
@@ -34,12 +39,13 @@ export default function DirectSupply({
 }) {
   const [params, setParams] = useSearchParams();
   const filters = Object.fromEntries(
-    operationalFilterKeys.map((key) => [key, params.get(key) || ""]),
+    operationalFilterKeys.map((key) => [key, params.get(key) || (!sender&&params.get('period')!=='all'&&!params.get('startDate')&&!params.get('endDate')?(key==='startDate'?operationalToday().slice(0,7)+'-01':key==='endDate'?operationalToday():''):'')]),
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
   const changeFilters = (patch) =>
     setParams((previous) => {
       const next = new URLSearchParams(previous);
+      if(!sender&&patch.startDate===''&&patch.endDate==='')next.set('period','all');
       for (const [key, value] of Object.entries(patch)) {
         if (value) next.set(key, value);
         else next.delete(key);
@@ -122,7 +128,7 @@ export default function DirectSupply({
             })),
         })),
     ],
-    shipments = filterShipments(allShipments, filters),
+    shipments = recentFirst(filterShipments(allShipments, filters)),
     shown = shipments.filter(
       (s) =>
         (tab === "all" || s.status === tab) &&
@@ -230,16 +236,7 @@ export default function DirectSupply({
             onRefresh={() => setReload((n) => n + 1)}
           />
         </NavbarSlot>
-        {sender && (
-          <button
-            className="supply-primary"
-            disabled={!data || busy}
-            onClick={() => openSend()}
-          >
-            <Plus size={17} />
-            Approvisionner
-          </button>
-        )}
+
       </div>
       <OperationalFilters
         open={filtersOpen}
@@ -248,7 +245,7 @@ export default function DirectSupply({
         onChange={changeFilters}
         onReset={() =>
           changeFilters(
-            Object.fromEntries(operationalFilterKeys.map((k) => [k, ""])),
+            Object.fromEntries(operationalFilterKeys.map((k) => [k,!sender&&k==='startDate'?operationalToday().slice(0,7)+'-01':!sender&&k==='endDate'?operationalToday():""])),
           )
         }
         role={sender ? "supply" : "am"}
@@ -306,14 +303,14 @@ export default function DirectSupply({
                   "Expéditions avec écart",
                   shipments.filter((s) => s.status === "DISPUTED").length,
                 ],
-              ].map(([label, value]) => (
-                <article className="overview-metric" key={label}>
+              ].map(([label, value],index) => (
+                <KpiMixCard className="overview-metric" key={label} title={label+' · kits concernés'} products={productQuantities(shipments.filter(s=>index===0?s.status==='SHIPPED':index===3?s.status==='DISPUTED':index===1?!sender?s.status==='SHIPPED':true:true).flatMap(s=>s.lines||[]),index===2?'received':'sent')} valueField="quantity">
                   <div>
                     <span>{label}</span>
                     <Truck size={18} />
                   </div>
-                  <strong>{value.toLocaleString("fr-FR")}</strong>
-                </article>
+                  <strong>{value.toLocaleString("fr-FR")}</strong><KpiSummaryDownload label={label} value={value}/>
+                </KpiMixCard>
               ))}
             </div>
           )}
@@ -337,6 +334,7 @@ export default function DirectSupply({
               </select>
             </label>
           )}
+          <div className="module-tabs-actions">
           <StatusTabs
             label="État des expéditions"
             value={tab}
@@ -351,6 +349,17 @@ export default function DirectSupply({
               ["RESOLVED", "Résolues"],
             ]}
           />
+        {sender && (
+          <button
+            className="supply-primary"
+            disabled={!data || busy}
+            onClick={() => openSend()}
+          >
+            <Plus size={17} />
+            Approvisionner
+          </button>
+        )}
+          </div>
           <section className="panel supply-request-table-panel">
             <div className="supply-table-scroll">
               <table className="supply-table">

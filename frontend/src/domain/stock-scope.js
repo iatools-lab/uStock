@@ -1,4 +1,4 @@
-const fields={product:['Produit','products'],region:['Région','regions'],zone:['Zone','zones'],department:['Département','departments'],arrondissement:['Arrondissement','arrondissements'],amId:['Area manager','ams'],shopId:['Boutique','shops'],holderId:['Détenteur',null],holderKind:['Détention',null],status:['État',null],search:['Recherche',null]};
+const fields={product:['Produit','products'],region:['Région','regions'],zone:['Zone','zones'],department:['Département','departments'],arrondissement:['Arrondissement','arrondissements'],amId:['Area manager','ams'],shopId:['Boutique','shops'],holderId:['Détenteur','holders'],holderKind:['Détention',null],status:['État',null],search:['Recherche',null]};
 export function stockScope(filters={},options={}){
  const selected=Object.entries(fields).filter(([key])=>Boolean(filters[key]));
  const detail=selected.map(([key,[label,list]])=>{

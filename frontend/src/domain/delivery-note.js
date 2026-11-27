@@ -35,9 +35,15 @@ export function deliveryShipment(request) {
   };
 }
 
+export function hasDeliverySignature(shipment) {
+  return [shipment?.senderSignature,shipment?.receiverSignature].some(image=>typeof image==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(image));
+}
+
 export async function createDeliveryNote(shipment, { logo } = {}) {
   if (!shipment?.sentAt || !shipment.lines?.length)
     throw new Error("Le bon sera disponible après l’expédition.");
+  if (!hasDeliverySignature(shipment))
+    throw new Error("Une signature doit être apposée sur cette livraison avant de télécharger le bon.");
   const { jsPDF } = await import("jspdf");
   if (!logo && typeof window !== "undefined") {
     const response = await fetch("/images/upowa-logo.png");

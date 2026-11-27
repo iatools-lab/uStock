@@ -56,7 +56,7 @@ export function openPostgresSupplyStore({
         );
       const ready = (
         await client.query(
-          "SELECT version FROM supply.schema_version WHERE version=6",
+          "SELECT version FROM supply.schema_version WHERE version=9",
         )
       ).rows.length;
       if (!ready)
@@ -101,6 +101,7 @@ export function openPostgresSupplyStore({
     "inbounds",
     "directList",
     "directReservations",
+    "objectiveList", "objectiveHistory",
   ];
   const writes = [
     "create",
@@ -117,6 +118,7 @@ export function openPostgresSupplyStore({
     "directSend",
     "directReceive",
     "directReconcile",
+    "objectiveSave", "objectiveDelete",
   ];
   return {
     ...Object.fromEntries(

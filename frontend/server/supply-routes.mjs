@@ -48,7 +48,7 @@ export function registerSupplyRoutes(server, database) {
           const workspace = await database.areaManagerWorkspace(managerId, {
             kits: params.get("kits") === "true",
             filters: Object.fromEntries(
-              ["startDate", "endDate", "product", "shopId", "holderId"].map(
+              ["startDate", "endDate", "product", "shopId", "holderId", "dileId"].map(
                 (key) => [key, params.get(key) || ""],
               ),
             ),

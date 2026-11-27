@@ -44,7 +44,7 @@ export default function OperationalFilters({
     <section
       id="live-filters"
       hidden={!open}
-      className="panel workspace-filters"
+      className={`panel workspace-filters ${role==='am'?'workspace-filters--am':''}`}
       aria-label="Filtres du profil"
     >
       <div className="workspace-filter-heading">
@@ -67,11 +67,11 @@ export default function OperationalFilters({
           Période
           <select
             aria-label="Période"
-            value=""
+            value={filters.startDate===today&&filters.endDate===today?'today':filters.startDate===today.slice(0,7)+'-01'&&filters.endDate===today?'month':!filters.startDate&&!filters.endDate?'all':'custom'}
             onChange={(e) => onChange(periodFilter(e.target.value, today))}
           >
-            <option value="" disabled>
-              Choisir
+            <option value="custom" disabled>
+              Dates personnalisées
             </option>
             {[
               [
@@ -80,6 +80,7 @@ export default function OperationalFilters({
                   ? "90 derniers jours"
                   : "Toutes les périodes",
               ],
+              ["today", "Aujourd’hui"],
               ["month", "Ce mois"],
               ["quarter", "Ce trimestre"],
               ["semester", "Ce semestre"],
@@ -113,6 +114,7 @@ export default function OperationalFilters({
           />
         </label>
         {choices("product", "Produit", products)}
+        {role==='am'&&stock&&choices('dileId','DILE de mon réseau',catalogue.diles||[])}
         {role !== "am" &&
           !shipments &&
           choices("amId", "Area manager", catalogue.areaManagers || [])}
