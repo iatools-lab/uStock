@@ -107,6 +107,22 @@ if ! "${COMPOSE[@]}" run --rm --no-deps --entrypoint node dashboard -e 'require(
   die 'backend/.env est illisible par uid 1000. Donner la lecture au groupe 1000 (chgrp 1000 backend/.env ; chmod 640 backend/.env), puis relancer.'
 fi
 
+log 'Preparation automatique de PostgreSQL local ukit.'
+if ! command -v pg_lsclusters >/dev/null || ! command -v psql >/dev/null; then
+  apt_update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql postgresql-client
+fi
+systemctl enable --now postgresql
+target_port="$("${COMPOSE[@]}" run --rm -T --no-deps --entrypoint node dashboard server/prepare-local.mjs --port)"
+[[ "$target_port" =~ ^[0-9]{1,5}$ ]] || die 'Port PostgreSQL local invalide.'
+# Ne demarrer que le cluster configure pour ukit.
+while read -r version cluster port status owner directory logfile; do
+  if [[ "$port" == "$target_port" && "$status" == down* ]]; then pg_ctlcluster "$version" "$cluster" start; fi
+done < <(pg_lsclusters --no-header)
+"${COMPOSE[@]}" run --rm -T --no-deps --entrypoint node dashboard server/prepare-local.mjs --config |
+  python3 "$PROJECT_DIR/backend/scripts/operations/provision_local.py"
+"${COMPOSE[@]}" run --rm -T --no-deps --entrypoint node dashboard server/prepare-local.mjs
+
 log 'Demarrage du conteneur sur 127.0.0.1 uniquement.'
 "${COMPOSE[@]}" up -d --no-build dashboard
 healthy=0
@@ -116,9 +132,12 @@ for ((attempt=0; attempt<60; attempt++)); do
 done
 (( healthy )) || { "${COMPOSE[@]}" logs --tail=60 dashboard; die 'Le conteneur ne repond pas.'; }
 if ! curl -fsS --max-time 15 "http://127.0.0.1:$UKIT_HTTP_PORT/readyz"; then
+  log 'Diagnostic de la source Upya distante.'
   "${COMPOSE[@]}" exec -T dashboard node server/diagnose.mjs || true
+  log 'Diagnostic de PostgreSQL local ukit (comptes, objectifs et demandes).'
+  "${COMPOSE[@]}" exec -T dashboard node server/diagnose.mjs --target || true
   "${COMPOSE[@]}" logs --tail=40 dashboard
-  die 'Connexion PostgreSQL distante indisponible ; consulter le diagnostic ci-dessus. Apache reste inchange.'
+  die 'Une dependance PostgreSQL (source Upya ou ukit local) est indisponible ou non migree ; consulter les deux diagnostics ci-dessus. Apache reste inchange.'
 fi
 
 log 'Configuration du VirtualHost Apache dedie.'
