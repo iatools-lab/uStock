@@ -56,8 +56,23 @@ if [[ "$ENABLE_HTTPS" == 1 ]]; then
 fi
 
 log 'Installation des prerequis manquants.'
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg python3
+apt_update() {
+  if ! apt-get update; then
+    die 'Mise a jour APT refusee. Si le seul changement est le Label du PPA PHP indique ci-dessus, accepter ce changement avec : apt-get update --allow-releaseinfo-change-label ; puis relancer ./deploy.sh'
+  fi
+}
+missing_packages=()
+for package in ca-certificates curl gnupg python3; do
+  if [[ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != 'install ok installed' ]]; then
+    missing_packages+=("$package")
+  fi
+done
+if (( ${#missing_packages[@]} )); then
+  apt_update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing_packages[@]}"
+else
+  log 'Prerequis presents ; aucune mise a jour APT necessaire.'
+fi
 if ! command -v docker >/dev/null; then
   # Depot Docker officiel, sans execution d'un script telecharge.
   . /etc/os-release
@@ -67,9 +82,10 @@ if ! command -v docker >/dev/null; then
   chmod a+r /etc/apt/keyrings/ukit-docker.asc
   printf 'deb [arch=%s signed-by=/etc/apt/keyrings/ukit-docker.asc] https://download.docker.com/linux/%s %s stable\n' "$(dpkg --print-architecture)" "$ID" "${UBUNTU_CODENAME:-$VERSION_CODENAME}" > /etc/apt/sources.list.d/ukit-docker.list
   chmod 0644 /etc/apt/sources.list.d/ukit-docker.list
-  apt-get update
+  apt_update
   DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 elif ! docker compose version >/dev/null 2>&1; then
+  apt_update
   if apt-cache show docker-compose-plugin >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y docker-compose-plugin
   elif apt-cache show docker-compose-v2 >/dev/null 2>&1; then
